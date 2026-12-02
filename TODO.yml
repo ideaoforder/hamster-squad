@@ -124,7 +124,7 @@ tasks:
       - "Side view drawn facing right as asked. The game mirrors it for left."
 
   - id: worn-gear
-    status: todo
+    status: in_progress
     stop_after: true
     files: [art/raw/worn-front.png, art/raw/worn-back.png, art/raw/worn-side.png]
     templates: [art/templates/wear-front.png, art/templates/wear-back.png, art/templates/wear-side.png]
@@ -143,7 +143,11 @@ tasks:
       - Shoes go on the feet only. Hats leave the face visible (a hood shows the face through its opening).
       - Back items (cape, quiver, fur cloak) show only where they would really be seen from that facing.
       - No fur oranges or creams in any piece. Keep the magenta background and the grid exactly as given.
-    notes: []
+      - Always leave the sorcerer/back cell plain: it is the reference the pieces are cut against.
+    notes:
+      - "front: delivered (1254x1254), committed untouched. The hamsters were redrawn at 0.72x, but identically in every cell, so tools/extract_worn.py compares each cell with the plain sorcerer/back cell and scales the pieces onto the rig hamster. All 19 pieces cut and placed with no hand-fitting."
+      - "front: some stray whisker/outline bits come along where a cell's hamster differs from the plain one. Fine for now."
+      - "Next: back and side sheets in the same way (wear-back.png, wear-side.png templates)." 
 
   - id: humans
     status: todo

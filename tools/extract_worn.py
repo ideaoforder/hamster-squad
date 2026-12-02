@@ -3,9 +3,10 @@
 
     python3 tools/extract_worn.py front art/raw/worn-front.png
 
-The input is art/templates/wear-<facing>.png after ChatGPT has dressed each hamster in one piece
-(rows: classes, columns: hat, shirt, back, shoes). Each cell is lined up with the plain template
-hamster, and the piece is whatever is new: not background, not fur (fur colours are reserved), and
+The input is a 4x4 sheet (rows: classes, columns: hat, shirt, back, shoes) where each hamster wears
+one piece and the sorcerer/back cell is left plain. Image generators redraw the hamster, so each cell
+is compared with that plain hamster from the same sheet, and the sheet is then scaled onto the rig
+hamster by matching silhouettes. The piece is whatever is new: not background, not fur (fur colours are reserved), and
 different from the plain hamster. Outline pixels are kept only where the plain hamster had none,
 so the hamster's own outline, eyes and whiskers never get baked into a piece.
 
@@ -27,12 +28,8 @@ os.makedirs(out_dir, exist_ok=True)
 
 tw, th = CELL_W * len(SLOTS), CELL_H * len(CLASSES)
 img = Image.open(src).convert('RGB')
-if img.size != (tw, th):
-    print(f'resizing {img.size} -> {(tw, th)}')
-    img = img.resize((tw, th), Image.LANCZOS)
 O = np.asarray(img).astype(float)
-plain = np.asarray(hamster(facing)).astype(float)
-P_rgb, P_a = plain[..., :3], plain[..., 3] / 255
+cw, ch = img.width / len(SLOTS), img.height / len(CLASSES)   # the sheet's own grid
 
 
 def hsv(a):
@@ -59,8 +56,25 @@ def dark(a):
 
 
 bgdist = lambda a: np.abs(a - np.array(BG)).sum(-1)
-P_fur = fur(P_rgb) & (P_a > .5)
-P_dark = dark(P_rgb) & (P_a > .5)
+cell_of = lambda r, c: O[round(r * ch):round(r * ch) + int(ch), round(c * cw):round(c * cw) + int(cw)]
+
+# The plain hamster to compare against: the sorcerer/back cell, which is left undressed. Image
+# generators redraw the hamster, so the sheet's own plain one is the reference, not the template.
+ref = cell_of(CLASSES.index('sorcerer'), SLOTS.index('back'))
+ref_fg = bgdist(ref) > 90
+P_rgb, P_a = ref, ref_fg.astype(float)
+P_fur, P_dark = fur(ref) & ref_fg, dark(ref) & ref_fg
+
+# Sheet hamster -> rig hamster: match the silhouettes' boxes (width sets the scale).
+ys, xs = np.nonzero(ref_fg)
+sx0, sx1, sy0, sy1 = xs.min(), xs.max() + 1, ys.min(), ys.max() + 1
+rig_a = np.asarray(hamster(facing))[..., 3] > 128
+ys, xs = np.nonzero(rig_a)
+rx0, rx1, ry0, ry1 = xs.min(), xs.max() + 1, ys.min(), ys.max() + 1
+K = (rx1 - rx0) / (sx1 - sx0)
+print(f'sheet hamster is {1 / K:.2f}x the rig hamster (height ratio {(ry1 - ry0) / (sy1 - sy0) / K:.2f}, 1.00 = same shape)')
+SAX = sx0 + (ANCHOR[0] - rx0) / K   # the rig's body anchor, in sheet-cell pixels
+SAY = sy1 - (ry1 - ANCHOR[1]) / K   # (bottoms lined up: feet on the same line)
 
 
 def shift(a, dx, dy):
@@ -72,29 +86,42 @@ for r, cls in enumerate(CLASSES):
     for col, slot in enumerate(SLOTS):
         if not has(cls, slot):
             continue
-        cell = O[r * CELL_H:(r + 1) * CELL_H, col * CELL_W:(col + 1) * CELL_W]
+        cell = cell_of(r, col)
         fg = bgdist(cell) > 90
         cf = fur(cell) & fg
         # line the dressed hamster up with the plain one: best fur overlap within a small shift
-        best, bdx, bdy = -1, 0, 0
-        for dy in range(-24, 25, 2):
-            for dx in range(-24, 25, 2):
-                sc = (shift(P_fur, dx, dy) & cf).sum()
-                if sc > best:
-                    best, bdx, bdy = sc, dx, dy
+        best, bdx, bdy = -1, 0, 0   # coarse, then fine
+        for step, span, centre in ((4, 60, (0, 0)), (1, 4, None)):
+            cx0, cy0 = centre or (bdx, bdy)
+            for dy in range(cy0 - span, cy0 + span + 1, step):
+                for dx in range(cx0 - span, cx0 + span + 1, step):
+                    sc = (shift(P_fur, dx, dy) & cf).sum()
+                    if sc > best:
+                        best, bdx, bdy = sc, dx, dy
         pa, prgb = shift(P_a, bdx, bdy), shift(P_rgb, bdx, bdy)
         pdark = shift(P_dark, bdx, bdy)
         changed = np.abs(cell - prgb).sum(-1) > 90
-        colour = fg & ~cf & ~dark(cell) & ((pa < .5) | changed)
+        # new colour: not background, not outline, and either outside the plain hamster or clearly
+        # different from it. Bright fur-coloured pixels are the hamster even if slightly redrawn;
+        # darker browns in the same hue (leather, fur cloaks) count as gear.
+        v = hsv(cell)[2]
+        colour = fg & ~dark(cell) & ((pa < .5) | changed) & ~(cf & (v > .74) & ~((pa < .5)))
         colour = ndi.binary_opening(colour, iterations=1)
+        # grow from those sure pixels into anything clearly changed and touching them, so gear drawn in
+        # fur-like colours (cream horns, tan wraps, pale steel) comes along whole
+        strong = fg & ~dark(cell) & ((pa < .5) | (np.abs(cell - prgb).sum(-1) > 120))
+        colour = ndi.binary_propagation(colour, mask=strong | colour)
         lab, n = ndi.label(colour)
         if n:
             sizes = ndi.sum(colour, lab, range(1, n + 1))
             colour = np.isin(lab, 1 + np.flatnonzero(sizes >= 60))
         # the piece's own outline: dark pixels hugging its colours, where the plain hamster had none
         near = ndi.binary_dilation(colour, iterations=7)
-        line = near & fg & dark(cell) & ~ndi.binary_dilation(pdark, iterations=1)
+        line = near & fg & dark(cell) & ~ndi.binary_dilation(pdark, iterations=3)
         mask = ndi.binary_closing(colour | line, iterations=1) & fg
+        # the redrawn hamster's own pink (inner ears, nose) is never gear
+        hh, ss, vv = hsv(cell)
+        mask &= ~(((hh > 330) | (hh < 12)) & (ss > .25) & (ss < .6) & (vv > .8) & ndi.binary_dilation(pa > .5, iterations=12))
         if mask.sum() < 80:
             print(f'{facing}/{cls}-{slot}: nothing found')
             continue
@@ -103,7 +130,7 @@ for r, cls in enumerate(CLASSES):
         safe = np.maximum(alpha, 1e-3)[..., None]
         rgb = np.where(pa[..., None] > .5, cell, np.clip((cell - (1 - safe) * np.array(BG)) / safe, 0, 255))
         rgba = np.dstack([rgb, alpha * 255]).astype(np.uint8)
-        ax, ay = ANCHOR[0] + bdx, ANCHOR[1] + bdy
+        ax, ay = SAX + bdx, SAY + bdy   # anchor in this cell
         pieces = [(mask, None)]
         if slot == 'shoes':  # one piece per foot, positioned from that foot
             feet = [(x, y) for x, y, _ in RIG[facing]['feet']] + ([RIG['side']['back_foot']] if facing == 'side' else [])
@@ -113,7 +140,7 @@ for r, cls in enumerate(CLASSES):
                 ys, xs = np.nonzero((lab == k) & mask)
                 if len(xs) < 80:
                     continue
-                cx, cy = xs.mean() - ax, ys.mean() - ay
+                cx, cy = (xs.mean() - ax) * K, (ys.mean() - ay) * K
                 i = min(range(len(feet)), key=lambda i: (feet[i][0] - cx) ** 2 + (feet[i][1] - cy) ** 2)
                 groups[i] = groups.get(i, np.zeros_like(mask)) | ((lab == k) & mask)
             pieces = [(m, i) for i, m in sorted(groups.items())]
@@ -123,12 +150,15 @@ for r, cls in enumerate(CLASSES):
             crop = rgba[y0:y1, x0:x1].copy()
             crop[..., 3] = crop[..., 3] * m[y0:y1, x0:x1]
             key = f'{cls}-{slot}' + (f'-{foot}' if foot is not None else '')
-            Image.fromarray(crop).save(os.path.join(out_dir, key + '.png'))
+            pim = Image.fromarray(crop)   # scale up to rig size (premultiplied, so edges stay clean)
+            pim = pim.convert('RGBa').resize((round(pim.width * K), round(pim.height * K)), Image.LANCZOS).convert('RGBA')
+            pim.save(os.path.join(out_dir, key + '.png'))
+            ox, oy = (x0 - ax) * K, (y0 - ay) * K
             if foot is None:
-                manifest[key] = {'x': int(x0 - ax), 'y': int(y0 - ay)}
+                manifest[key] = {'x': round(ox), 'y': round(oy)}
             else:  # offset from that foot's centre
                 fx, fy = feet[foot]
-                manifest[key] = {'x': int(x0 - ax - fx), 'y': int(y0 - ay - fy), 'foot': foot}
+                manifest[key] = {'x': round(ox - fx), 'y': round(oy - fy), 'foot': foot}
         print(f'{facing}/{cls}-{slot}: {len(pieces)} piece(s), shifted ({bdx},{bdy})')
 json.dump(manifest, open(os.path.join(ROOT, 'assets/gear/worn', facing + '.json'), 'w'), indent=1)
 print(f'{len(manifest)} pieces -> assets/gear/worn/{facing}.json')
