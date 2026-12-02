@@ -1,0 +1,156 @@
+# Hamster Squad: art TODO for ChatGPT
+#
+# Read art/SPEC.md first. It explains why hamsters are drawn as parts (a cutout rig) instead of
+# full frames, the palette, the sizes and the sheet rules.
+#
+# How to work through this file:
+#   - Do tasks in order. A task with `stop_after: true` is checked in the game before the next one starts.
+#   - Commit each image exactly as generated to the path in `file`, on the `chatgpt/sprites` branch.
+#   - When a task's image is committed, set `status: delivered` and add anything that deviates under
+#     `notes` (a row left out, a different count, a colour you could not keep).
+#   - Claude sets `status: done` after cutting and checking it in the game, or `status: redo` with notes.
+#   - Do not edit anything outside art/raw/ and this file.
+#
+# Status values: todo | delivered | done | redo
+
+defaults:
+  branch: chatgpt/sprites
+  background: "#FF00FF"
+  style: "Style E: Flat Cartoon (bold outlines, rounded shapes, minimal flat shading, 3/4 top-down)"
+  scale: "4x, plain front body about 160 w x 144 h (see art/SPEC.md Sizes)"
+
+tasks:
+
+  - id: base-hamster
+    status: todo
+    stop_after: true
+    file: art/raw/hamster-base.png
+    what: >
+      The plain hamster with no clothes, in the default fur palette from art/SPEC.md, split into parts.
+      Round, chunky blob body (ears and face are part of the body; no separate head). Tiny stubby
+      forepaws and hind feet are separate sprites. Same hamster, same size in every sprite.
+    rows:
+      - name: front
+        sprites:
+          - body          # neutral, eyes open, small smile
+          - body-blink    # eyes closed (blink, also used when downed)
+          - body-shout    # mouth open, determined: used for attacks and specials
+          - body-hurt     # eyes squeezed shut, wince
+          - paw           # one forepaw (game uses it for both sides)
+          - foot          # one hind foot seen from the front
+      - name: back
+        sprites:
+          - body          # back of the hamster, ears visible, no face
+          - paw
+          - foot          # hind foot from behind, pink pads showing
+      - name: side
+        sprites:
+          - body          # three-quarter profile facing right, one eye
+          - body-blink
+          - body-shout
+          - body-hurt
+          - paw
+          - foot          # profile
+    checks:
+      - Fur 1, Fur 2 and inner-ear colours are the exact hex values in art/SPEC.md and appear nowhere else.
+      - All three body facings are the same size and proportions.
+      - Every sprite has a clear gap of background around it; paws and feet do not touch the bodies.
+    notes: []
+
+  - id: class-gear-front
+    status: todo
+    stop_after: true
+    file: art/raw/gear-front.png
+    what: >
+      The four starter outfits, front facing only, each piece drawn on its own (no hamster wearing it).
+      Every row starts with one plain front body as a size reference. Pieces are drawn at the size and
+      position they would have on that body.
+    rows:
+      - name: knight
+        sprites: [reference-body, hat: "silver helmet with red plume", shirt: "silver chest plate", back: "red cape (seen behind the body)", shoes: "small steel boot"]
+      - name: sorcerer
+        sprites: [reference-body, hat: "tall purple wizard hat, gold band, small gold star at the tip", shirt: "purple robe with gold trim", shoes: "curled purple slipper"]
+      - name: archer
+        sprites: [reference-body, hat: "green hood with a short point", shirt: "green tunic with a brown belt", back: "brown quiver with green-fletched arrows", shoes: "brown boot"]
+      - name: barbarian
+        sprites: [reference-body, hat: "grey horned helmet with cream horns", shirt: "brown fur vest with a leather strap", back: "shaggy brown fur cloak", shoes: "wrapped leather boot"]
+    notes: []
+
+  - id: weapons
+    status: todo
+    file: art/raw/weapons.png
+    what: >
+      One sprite per weapon, lying horizontal and pointing right, with the grip at the left end
+      (the game holds the leftmost fifth and rotates the rest). One row, with a plain front body at the
+      start of the row for scale.
+    rows:
+      - name: weapons
+        sprites: [reference-body, sword: "short knight sword, gold crossguard", hammer: "big two-handed war hammer, wooden handle, grey head", staff: "wooden staff with a glowing purple orb on the end", bow: "wooden bow, curve facing right, string on the left"]
+    notes: []
+
+  - id: class-gear-back-side
+    status: todo
+    file: art/raw/gear-back-side.png
+    what: >
+      The same four outfits from class-gear-front, for the back and side facings. Must match the
+      front pieces exactly in colours and details. Two images are fine (gear-back.png, gear-side.png).
+    rows:
+      - name: knight-back
+        sprites: [reference-body-back, hat, shirt, back, shoes]
+      - name: sorcerer-back
+        sprites: [reference-body-back, hat, shirt, shoes]
+      - name: archer-back
+        sprites: [reference-body-back, hat, shirt, back, shoes]
+      - name: barbarian-back
+        sprites: [reference-body-back, hat, shirt, back, shoes]
+      - name: knight-side
+        sprites: [reference-body-side, hat, shirt, back, shoes]
+      - name: sorcerer-side
+        sprites: [reference-body-side, hat, shirt, shoes]
+      - name: archer-side
+        sprites: [reference-body-side, hat, shirt, back, shoes]
+      - name: barbarian-side
+        sprites: [reference-body-side, hat, shirt, back, shoes]
+    notes: []
+
+  - id: humans
+    status: todo
+    file: art/raw/humans.png
+    what: >
+      The first three human enemies, ordinary frame-by-frame sheets (not modular). Facing right,
+      feet on one line, same outline weight and scale as the hamsters. Bandits wear brown tunics and
+      red headbands; the brute is big and bare-armed with a dented iron helmet and a spiked mace.
+      One image per character is fine (bandit.png, bandit-archer.png, brute.png).
+    characters:
+      - name: bandit
+        height_on_screen: 75
+        rows: {idle: 2, walk: 6, windup: 2, attack: 2, hurt: 1}
+        weapon: short sword
+      - name: bandit-archer
+        height_on_screen: 75
+        rows: {idle: 2, walk: 6, draw: 2, shoot: 1, hurt: 1}
+        weapon: bow (no arrow drawn in flight; the game draws arrows)
+      - name: brute
+        height_on_screen: 120
+        rows: {idle: 2, walk: 6, windup: 2, smash: 2, hurt: 1}
+        weapon: spiked mace, raised high in windup, slammed down in smash
+    notes: []
+
+  - id: effects
+    status: todo
+    file: art/raw/effects.png
+    what: >
+      Effects, each in its own row, frames left to right. These replace the shapes the prototype draws
+      in code; anything left out keeps the code version.
+    rows:
+      - {name: slash-sword, frames: 3, note: "white crescent swipe, facing right"}
+      - {name: slash-hammer, frames: 3, note: "wider orange crescent with a little dust"}
+      - {name: arrow, frames: 1, note: "pointing right, green fletching"}
+      - {name: enemy-arrow, frames: 1, note: "pointing right, red fletching"}
+      - {name: magic-orb, frames: 2, note: "purple glowing ball, slight pulse"}
+      - {name: fire-ring, frames: 4, note: "a short arc of flames; the game repeats it around the circle"}
+      - {name: spin-whirl, frames: 3, note: "white circular whoosh, seen from above"}
+      - {name: dust-puff, frames: 3, note: "for the barbarian ram and footsteps"}
+      - {name: hit-spark, frames: 3, note: "yellow star burst"}
+      - {name: coin, frames: 4, note: "gold coin spinning"}
+    notes: []
