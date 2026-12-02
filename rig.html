@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hamster Rig Test</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&display=swap" rel="stylesheet">
+<style>
+/* VOICE: playful workshop bench for checking art
+   IDEA: a dressing room floor in the dungeon where one hamster tries things on
+   PICTURE: the live rig, walking, with a game-size lineup underneath
+   COLOUR and TYPE: dungeon plum and stone, torch orange accent; Lilita One headings, system body
+   LAYOUT: stage on top, fur and action controls in a calm grid below */
+:root{color-scheme:dark;--bg:#15111c;--card:#221b2c;--ink:#f3ecfa;--dim:#b7accb;--acc:#ffb347}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif;overflow-x:clip}
+main{max-width:1000px;margin:0 auto;padding:12px max(3vw,12px) 40px}
+h1{font:400 30px/1.05 "Lilita One",system-ui,sans-serif;margin:6px 0 10px;color:#ffd23f}
+h2{font:400 19px/1.1 "Lilita One",system-ui,sans-serif;margin:0 0 10px}
+.stage{position:relative;width:100%;aspect-ratio:16/9;border-radius:14px;overflow:hidden;touch-action:none;background:#2d2638}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%}
+.hint{color:var(--dim);font-size:14px;margin:8px 2px 16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:12px}
+.card{background:var(--card);border-radius:14px;padding:14px}
+.sw{display:flex;flex-wrap:wrap;gap:8px}
+.sw button{width:48px;height:48px;border-radius:50%;border:3px solid transparent;cursor:pointer;padding:0}
+.sw button.on{border-color:#fff}
+.sw button:focus-visible,.btns button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.custom{display:flex;gap:14px;align-items:center;margin-top:12px;color:var(--dim);font-size:14px;flex-wrap:wrap}
+.custom label{display:flex;gap:8px;align-items:center}
+input[type=color]{width:44px;height:36px;border:0;background:none;padding:0;cursor:pointer}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+.btns button{min-height:44px;padding:0 16px;border-radius:10px;border:0;background:#3a3047;color:var(--ink);font:600 15px system-ui,sans-serif;cursor:pointer}
+.btns button.on{background:var(--acc);color:#1a1222}
+.note{color:var(--dim);font-size:14px;margin:12px 0 0}
+</style>
+</head>
+<body>
+<main>
+<h1>Hamster rig test</h1>
+<div class="stage" id="stage"><canvas id="c"></canvas></div>
+<p class="hint">Drag on the room to walk the hamster there. Keyboard: WASD or arrows, J attack, K hurt. Controller: stick or D-pad, A attack, B hurt. The row at the bottom is true in-game size.</p>
+<div class="grid">
+  <section class="card">
+    <h2>Fur</h2>
+    <div class="sw" id="presets"></div>
+    <div class="custom">
+      <label>Fur 1 <input type="color" id="f1" value="#eda048"></label>
+      <label>Fur 2 <input type="color" id="f2" value="#fcecc4"></label>
+    </div>
+  </section>
+  <section class="card">
+    <h2>Actions</h2>
+    <div class="btns">
+      <button id="atk">Attack</button><button id="hurt">Hurt</button><button id="walk">Walk in place</button>
+    </div>
+    <h2 style="margin-top:16px">Facing</h2>
+    <div class="btns" id="faces"></div>
+  </section>
+</div>
+<p class="note">Built from <code>art/raw/hamster-base.png</code>: one body per facing and expression, plus paws and feet the game moves in code. Gear comes next.</p>
+</main>
+<script>
+{
+const W=960,H=540,stage=document.getElementById('stage'),cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const NAMES=['front-body','front-body-blink','front-body-shout','front-body-hurt','front-paw','front-foot','back-body','back-paw','back-foot','side-body','side-body-blink','side-body-shout','side-body-hurt','side-paw','side-foot'];
+const PRESETS=[['Golden','#eda048','#fcecc4'],['Cinnamon','#c8703a','#f7dec2'],['Grey','#9c9aa4','#f1efec'],['Chocolate','#7b4f35','#ead5bb'],['Snow','#f2eee6','#ffffff'],['Panda','#3f3b3d','#f4f1ea'],['Mint','#7fd6b4','#e8fff6'],['Bubblegum','#f59ac8','#ffe6f3']];
+function resize(){const r=stage.getBoundingClientRect(),d=devicePixelRatio||1;cv.width=Math.round(r.width*d);cv.height=Math.round(r.height*d);ctx.setTransform(cv.width/W,0,0,cv.height/H,0,0);}
+new ResizeObserver(resize).observe(stage);
+
+// ---------- images and fur recolouring ----------
+const src={};
+const load=n=>new Promise((ok,err)=>{const i=new Image();i.onload=()=>{src[n]=i;ok();};i.onerror=err;i.src='assets/hamster/'+n+'.png';});
+function hex2rgb(h){return[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));}
+function rgb2hsv(r,g,b){r/=255;g/=255;b/=255;const mx=Math.max(r,g,b),mn=Math.min(r,g,b),d=mx-mn;let h=0;if(d){if(mx===r)h=((g-b)/d)%6;else if(mx===g)h=(b-r)/d+2;else h=(r-g)/d+4;h*=60;if(h<0)h+=360;}return[h,mx?d/mx:0,mx];}
+function hsv2rgb(h,s,v){const c=v*s,x=c*(1-Math.abs((h/60)%2-1)),m=v-c;const[r,g,b]=h<60?[c,x,0]:h<120?[x,c,0]:h<180?[0,c,x]:h<240?[0,x,c]:h<300?[x,0,c]:[c,0,x];return[(r+m)*255,(g+m)*255,(b+m)*255];}
+// Reference fur colours as drawn on the sheet: Fur 1 about #EDA048, Fur 2 about #FCECC4.
+const REF1={s:.70,v:.93},REF2={s:.22,v:.99};
+const cache=new Map();
+function skin(f1,f2){
+  const key=f1+f2;if(cache.has(key))return cache.get(key);
+  const [h1,s1,v1]=rgb2hsv(...hex2rgb(f1)),[h2,s2,v2]=rgb2hsv(...hex2rgb(f2)),out={};
+  for(const n of NAMES){
+    const im=src[n],c=document.createElement('canvas');c.width=im.width;c.height=im.height;
+    const x=c.getContext('2d');x.drawImage(im,0,0);const d=x.getImageData(0,0,c.width,c.height),p=d.data;
+    for(let i=0;i<p.length;i+=4){if(!p[i+3])continue;const[h,s,v]=rgb2hsv(p[i],p[i+1],p[i+2]);let t=null;
+      if(h>=18&&h<=42&&s>.48&&v>.3)t=[h1,Math.min(1,s1*s/REF1.s),Math.min(1,v1*v/REF1.v)];
+      else if(h>=22&&h<=58&&s>=.07&&s<=.48&&v>.68)t=[h2,Math.min(1,s2*s/REF2.s),Math.min(1,v2*v/REF2.v)];
+      if(t){const[r,g,b]=hsv2rgb(...t);p[i]=r;p[i+1]=g;p[i+2]=b;}}
+    x.putImageData(d,0,0);out[n]=c;
+  }
+  cache.set(key,out);return out;
+}
+
+// ---------- the rig ----------
+// Part placement in sheet pixels, relative to the body's bottom centre. Body is about 245 wide, 265 tall.
+const RIG={
+  front:{feet:[[-56,-12],[56,-12]],paws:[[-46,-62],[46,-62]],pawsBehind:false},
+  back:{feet:[[-54,-6],[54,-6]],paws:[[-96,-78],[96,-78]],pawsBehind:true},
+  side:{feet:[[46,-10]],backFoot:[-52,-12],paws:[[70,-58]],backPaw:[34,-66]},
+  pawScale:.72,footScale:.8,
+};
+function part(img,x,y,opt={}){
+  ctx.save();ctx.translate(x,y);if(opt.rot)ctx.rotate(opt.rot);if(opt.flipX)ctx.scale(-1,1);if(opt.s)ctx.scale(opt.s,opt.s);
+  if(opt.dark)ctx.filter='brightness(0.82)';
+  ctx.drawImage(img,-img.width/2,-img.height/2);ctx.restore();
+}
+const PS=RIG.pawScale,FS=RIG.footScale;
+function drawHamster(S,x,y,scale,st,t){
+  const f=st.facing==='left'?'side':st.facing,flip=st.facing==='left',R=RIG[f];
+  const ph=st.phase,walking=st.moving;
+  const lift=k=>walking?Math.max(0,Math.sin(ph+k*Math.PI))*22:0;
+  const bob=walking?Math.abs(Math.sin(ph))*9:0;
+  const act=st.act,at=st.actT;
+  let sq=1+Math.sin(t*2.6)*.018,lean=walking&&f==='side'?Math.sin(ph*2)*.03:0,thrust=0,shakeX=0;
+  if(act==='attack'){const k=Math.sin(Math.min(1,at/.3)*Math.PI);thrust=k;lean+=f==='side'?k*.16:0;sq=1-k*.06;}
+  if(act==='hurt'){shakeX=Math.sin(at*80)*6*(1-at/.45);sq=1+.08*(1-at/.45);}
+  let body=f+'-body';
+  if(f!=='back'){if(act==='attack')body+='-shout';else if(act==='hurt')body+='-hurt';else if(t%3.3<.13)body+='-blink';}
+  ctx.save();ctx.translate(x+shakeX*scale,y);ctx.scale(scale*(flip?-1:1),scale);
+  ctx.fillStyle='rgba(0,0,0,.3)';ctx.beginPath();ctx.ellipse(0,0,118,30,0,0,Math.PI*2);ctx.fill();
+  // behind the body
+  if(f==='side'){part(S['side-foot'],R.backFoot[0]-Math.cos(ph)*(walking?14:0),R.backFoot[1]-lift(1),{dark:true,s:FS});
+    part(S['side-paw'],R.backPaw[0]+(walking?-Math.sin(ph)*10:0)+thrust*10,R.backPaw[1]-bob,{dark:true,s:PS});}
+  if(R.pawsBehind)R.paws.forEach(([px,py],i)=>part(S[f+'-paw'],px,py-bob+(walking?Math.sin(ph+i*Math.PI)*8:0),{flipX:i===0,dark:true,s:PS}));
+  // body, squashed from its feet
+  ctx.save();ctx.translate(0,-bob);ctx.rotate(lean);ctx.scale(1/sq,sq);
+  const b=S[body];ctx.drawImage(b,-b.width/2,-b.height+6);ctx.restore();
+  // in front
+  if(f==='side'){part(S['side-foot'],R.feet[0][0]+Math.cos(ph)*(walking?14:0),R.feet[0][1]-lift(0),{s:FS});
+    part(S['side-paw'],R.paws[0][0]+thrust*46+(walking?Math.sin(ph)*10:0),R.paws[0][1]-bob-thrust*6,{rot:-thrust*.5,s:PS});}
+  else{
+    R.feet.forEach(([px,py],i)=>part(S[f+'-foot'],px,py-lift(i),{flipX:i===0,s:FS}));
+    if(!R.pawsBehind)R.paws.forEach(([px,py],i)=>part(S[f+'-paw'],px+(i?1:-1)*thrust*10,py-bob+(walking?Math.sin(ph+i*Math.PI)*8:0)-thrust*40,{flipX:i===0,s:PS}));
+  }
+  ctx.restore();
+}
+
+// ---------- state and input ----------
+let fur=PRESETS[0].slice(1);
+const hero={x:480,y:330,vx:0,vy:0,facing:'front',phase:0,moving:false,act:null,actT:0,inPlace:false,tx:null,ty:null};
+const keys=new Set();
+addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;keys.add(e.code);if(e.code==='KeyJ')act('attack');if(e.code==='KeyK')act('hurt');if(e.code.startsWith('Arrow'))e.preventDefault();});
+addEventListener('keyup',e=>keys.delete(e.code));
+function act(a){hero.act=a;hero.actT=0;}
+const toRoom=e=>{const r=stage.getBoundingClientRect();return[(e.clientX-r.left)/r.width*W,(e.clientY-r.top)/r.height*H];};
+let dragging=false;
+stage.addEventListener('pointerdown',e=>{dragging=true;stage.setPointerCapture(e.pointerId);[hero.tx,hero.ty]=toRoom(e);});
+stage.addEventListener('pointermove',e=>{if(dragging)[hero.tx,hero.ty]=toRoom(e);});
+const stop=()=>{dragging=false;hero.tx=hero.ty=null;};
+stage.addEventListener('pointerup',stop);stage.addEventListener('pointercancel',stop);
+let padPrev=[];
+function readPad(){let mx=0,my=0;try{for(const g of navigator.getGamepads?navigator.getGamepads():[]){if(!g)continue;const b=k=>!!(g.buttons[k]&&g.buttons[k].pressed);
+  let ax=g.axes[0]||0,ay=g.axes[1]||0;if(Math.hypot(ax,ay)>.25){mx+=ax;my+=ay;}if(b(14))mx--;if(b(15))mx++;if(b(12))my--;if(b(13))my++;
+  if(b(0)&&!padPrev[0])act('attack');if(b(1)&&!padPrev[1])act('hurt');padPrev=[b(0),b(1)];}}catch(e){}return[mx,my];}
+
+// ---------- UI ----------
+const pre=document.getElementById('presets'),f1=document.getElementById('f1'),f2=document.getElementById('f2');
+function setFur(a,b){fur=[a,b];f1.value=a;f2.value=b;for(const el of pre.children)el.classList.toggle('on',el.dataset.k===a+b);}
+pre.innerHTML=PRESETS.map(([n,a,b])=>`<button data-k="${a+b}" aria-label="${n}" title="${n}" style="background:linear-gradient(${a} 55%,${b} 55%)"></button>`).join('');
+[...pre.children].forEach((el,i)=>el.addEventListener('click',()=>setFur(PRESETS[i][1],PRESETS[i][2])));
+f1.addEventListener('input',()=>setFur(f1.value,f2.value));f2.addEventListener('input',()=>setFur(f1.value,f2.value));
+document.getElementById('atk').addEventListener('click',()=>act('attack'));
+document.getElementById('hurt').addEventListener('click',()=>act('hurt'));
+const walkBtn=document.getElementById('walk');
+walkBtn.addEventListener('click',()=>{hero.inPlace=!hero.inPlace;walkBtn.classList.toggle('on',hero.inPlace);});
+const faces=document.getElementById('faces');
+faces.innerHTML=['front','back','side','left'].map(f=>`<button data-f="${f}">${f[0].toUpperCase()+f.slice(1)}</button>`).join('');
+faces.addEventListener('click',e=>{const f=e.target.dataset.f;if(f)hero.facing=f;});
+
+// ---------- loop ----------
+const LINEUP=[0,2,5,1];
+function drawRoom(){
+  ctx.fillStyle='#3a3246';ctx.fillRect(0,0,W,H);
+  for(let y=0;y<H;y+=48)for(let x=0;x<W;x+=48){ctx.fillStyle=((x+y)/48)%2?'#4f4560':'#544a62';ctx.fillRect(x,y,47,47);}
+  const g=ctx.createRadialGradient(480,200,40,480,260,560);g.addColorStop(0,'rgba(255,170,70,.12)');g.addColorStop(1,'rgba(10,6,16,.55)');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  ctx.fillStyle='rgba(15,10,22,.6)';ctx.fillRect(0,442,W,98);
+  ctx.fillStyle='#b7accb';ctx.font='600 14px system-ui,sans-serif';ctx.fillText('Game size',16,466);
+}
+let last=performance.now(),time=0;
+function frame(now){
+  const dt=Math.min(.05,(now-last)/1000);last=now;time+=dt;
+  let [mx,my]=readPad();
+  mx+=(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0);
+  my+=(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-(keys.has('KeyW')||keys.has('ArrowUp')?1:0);
+  if(hero.tx!==null){const dx=hero.tx-hero.x,dy=hero.ty-hero.y,d=Math.hypot(dx,dy);if(d>8){mx=dx/d;my=dy/d;}}
+  const m=Math.hypot(mx,my);if(m>1){mx/=m;my/=m;}
+  hero.moving=m>.15||hero.inPlace;
+  if(m>.15){hero.x=Math.min(880,Math.max(80,hero.x+mx*190*dt));hero.y=Math.min(420,Math.max(200,hero.y+my*190*dt));
+    hero.facing=Math.abs(mx)>Math.abs(my)?(mx<0?'left':'side'):(my<0?'back':'front');}
+  if(hero.moving)hero.phase+=dt*11;
+  if(hero.act){hero.actT+=dt;if(hero.actT>(hero.act==='attack'?.3:.45))hero.act=null;}
+  if(src['front-body']){
+    drawRoom();
+    const S=skin(fur[0],fur[1]);
+    drawHamster(S,hero.x,hero.y,.62,hero,time);
+    LINEUP.forEach((pi,i)=>{const p=PRESETS[pi],s=skin(p[1],p[2]);drawHamster(s,560+i*90,520,40/245,{facing:['front','side','back','left'][i],phase:time*11,moving:true},time+i);});
+    drawHamster(S,140,520,40/245,{facing:'front',phase:0,moving:false},time);
+  }
+  requestAnimationFrame(frame);
+}
+Promise.all(NAMES.map(load)).then(()=>{setFur(fur[0],fur[1]);requestAnimationFrame(frame);}).catch(()=>{stage.insertAdjacentHTML('beforeend','<p style="position:absolute;inset:0;display:grid;place-items:center;margin:0">Could not load assets/hamster/*.png</p>');});
+resize();
+}
+</script>
+</body>
+</html>

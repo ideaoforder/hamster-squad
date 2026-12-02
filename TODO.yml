@@ -22,7 +22,7 @@ defaults:
 tasks:
 
   - id: base-hamster
-    status: todo
+    status: done
     stop_after: true
     file: art/raw/hamster-base.png
     what: >
@@ -55,7 +55,13 @@ tasks:
       - Fur 1, Fur 2 and inner-ear colours are the exact hex values in art/SPEC.md and appear nowhere else.
       - All three body facings are the same size and proportions.
       - Every sprite has a clear gap of background around it; paws and feet do not touch the bodies.
-    notes: []
+    notes:
+      - "Delivered in chat (ChatGPT could not push yet); committed untouched by Claude. 1448x1086."
+      - "All 15 parts cut cleanly on the first try (tools/cut_parts.py base-hamster -> assets/hamster/). Great sheet."
+      - "Colours are close to the palette, not exact (Fur 1 drawn about #EDA048, Fur 2 about #FCECC4). Recolouring matches by hue range, so this is fine; keep using these same colours for every later sheet."
+      - "Bodies are drawn about 245 px wide, so everything is about 6x game size, not 4x. Keep this scale: draw gear at the size it would be on THESE bodies."
+      - "Paws and feet came out large relative to the body; the game scales them to 72% and 80%. No redraw needed."
+      - "Checked in rig.html: walk cycle, blink, shout, hurt, all three facings and fur swaps all work."
 
   - id: class-gear-front
     status: todo

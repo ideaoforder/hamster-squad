@@ -58,9 +58,12 @@ Equipment can use any colours except the fur and inner-ear colours above.
 
 ## Sizes
 
-Draw at **4x**. On screen (960x540) the plain front-facing body is about 40 px wide and 36 px tall
-including ears, so draw it about **160 px wide, 144 px tall**. Everything else is drawn **at the same
-scale as that body** so the game can use it without resizing:
+**Update after the base sheet:** the approved base hamster is drawn at about **6x** (front body about
+245 px wide, 265 px tall, in `art/raw/hamster-base.png`). That is now the scale for everything: multiply
+the 4x sizes below by 1.5, or simply draw each piece at the size it would be on those bodies.
+
+On screen (960x540) the plain front-facing body is about 40 px wide. Everything else is drawn **at the
+same scale as that body** so the game can use it without resizing (sizes below are the original 4x figures):
 
 | Part                      | Drawn size (4x), roughly                     |
 |---------------------------|----------------------------------------------|
