@@ -48,7 +48,7 @@ export class Room extends Phaser.Scene {
     for (const p of g.players) {
       const v = this.view(p, () => ({ham: new HamsterSprite(this), tag: this.add.text(0, 0, 'P' + (p.slot + 1), {fontFamily: 'system-ui, sans-serif', fontStyle: 'bold', fontSize: '12px', color: PCOL[p.slot], stroke: '#15111c', strokeThickness: 3}).setOrigin(.5, 1)}));
       v.ham.update({facing: window.HamsterRig.facingFor(p.face), phase: p.walk, moving: p.moving || p.ram > 0, act: p.actName, actT: p.actT,
-        down: p.down, fur: p.fur, gear: window.HamsterRig.outfit(p.cls), dye: p.dye}, g.time + p.slot);
+        down: p.down, fur: p.fur, gear: p.gear, dye: p.dye}, g.time + p.slot);
       v.ham.image.setPosition(p.x, p.y).setDepth(p.y).setAlpha(p.inv > 0 && !p.down && Math.floor(g.time * 16) % 2 === 0 ? .45 : 1);
       v.tag.setText(p.down ? `P${p.slot + 1} help!` : `P${p.slot + 1}`).setPosition(p.x, p.y - (p.cls === 'sorcerer' ? 80 : 64)).setDepth(8000);
     }

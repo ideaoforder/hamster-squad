@@ -1,7 +1,8 @@
 // The game's rules as plain data and logic: players, classes, enemies, waves, combat, pickups.
 // Nothing here draws. Scenes read this state and turn it into sprites (src/scenes/room.js, hud.js).
-import {FL, FR, FT, FB, CLASSES, ORDER, LOOKS, ETYPES, WAVES, OBST, SPIKES, CHEST, SPAWNS, SPAWN_PTS} from './config.js';
-import {read, deviceIds, wantsJoin, touch} from './input.js';
+import {FL, FR, FT, FB, CLASSES, ORDER, ETYPES, WAVES, OBST, SPIKES, CHEST, SPAWNS, SPAWN_PTS} from './config.js';
+import {read, deviceIds, wantsJoin, touch, pausePressed} from './input.js';
+import {stepWardrobe, newMenu, lookFor, saveLooks} from './wardrobe.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -13,7 +14,7 @@ export class Game {
     this.time = 0; this.state = 'title'; this.coins = 0;
     this.waveIdx = 0; this.waveTimer = 0; this.queue = []; this.banner = {text: '', t: 0}; this.endT = 0;
     this.players = []; this.enemies = []; this.projs = []; this.fx = []; this.drops = [];
-    this.chestOpen = false; this.shakeReq = 0;
+    this.chestOpen = false; this.shakeReq = 0; this.paused = false;
   }
 
   // ---------- effects (the scenes draw these) ----------
@@ -26,19 +27,21 @@ export class Game {
   // ---------- players ----------
   joinPlayer(dev) {
     const P = this.players; if (P.length >= 4) return;
-    const taken = P.map(p => p.cls), cls = ORDER.find(c => !taken.includes(c)), C = CLASSES[cls], sp = SPAWN_PTS[P.length];
-    P.push({dev, cls, slot: P.length, ...JSON.parse(JSON.stringify(LOOKS[P.length])), actName: null, actT: 0,
+    const slot = P.length, look = lookFor(slot), C = CLASSES[look.cls], sp = SPAWN_PTS[slot];
+    P.push({dev, slot, ...JSON.parse(JSON.stringify(look)), menu: newMenu(), actName: null, actT: 0,
       x: sp[0], y: sp[1], r: 16, hp: C.hp, maxHp: C.hp, face: Math.PI / 2, atkT: 0, spT: 0, inv: 1, down: false, revive: 0,
       spin: 0, spinTick: 0, ram: 0, rdx: 0, rdy: 0, hitSet: null, walk: 0, moving: false,
       prev: {atk: true, sp: true, swap: true}, atkEdge: false});
     this.poof(sp[0], sp[1]);
-    if (this.state === 'title') { this.state = 'play'; this.startWave(0, 1.4); }
+    if (this.state === 'title') this.state = 'dress';   // the wardrobe first
   }
   swapClass(p) {
     const taken = this.players.filter(q => q !== p).map(q => q.cls), i = ORDER.indexOf(p.cls);
     for (let k = 1; k < 4; k++) {
       const c = ORDER[(i + k) % 4];
       if (!taken.includes(c)) {
+        const R = window.HamsterRig, matched = R.SLOTS.every(sl => (p.gear[sl] || null) === (R.outfit(p.cls)[sl] || null));
+        p.gear = matched ? R.outfit(c) : {...p.gear, weapon: R.CLASS_WEAPON[c]};   // a mixed outfit stays; only the weapon changes
         const f = p.hp / p.maxHp; p.cls = c; p.maxHp = CLASSES[c].hp; p.hp = Math.max(1, Math.round(f * p.maxHp));
         p.spT = 0; p.spin = 0; p.ram = 0; this.poof(p.x, p.y); return;
       }
@@ -190,11 +193,22 @@ export class Game {
   spikeState(s) { const ph = (this.time + s.off) % 3; return ph > 2 ? 'up' : ph > 1.55 ? 'warn' : 'down'; }
 
   update(dt) {
+    if (pausePressed() && ['play', 'cleared', 'over'].includes(this.state)) this.paused = !this.paused;
+    if (this.paused) { touch.tap = false; return; }
     this.time += dt;
     for (const id of deviceIds()) { if (this.players.some(p => p.dev === id)) continue; if (wantsJoin(id)) this.joinPlayer(id); }
     touch.tap = false;
     this.banner.t -= dt;
     if (this.state === 'title') return;
+    if (this.state === 'dress') {
+      stepWardrobe(this.players, dt);
+      if (this.players.length && this.players.every(p => p.menu.ready)) {
+        saveLooks(this.players);
+        for (const p of this.players) { p.prev = {atk: true, sp: true, swap: true}; p.hp = p.maxHp = CLASSES[p.cls].hp; }
+        this.state = 'play'; this.startWave(0, 1.2);
+      }
+      return;
+    }
 
     for (const p of this.players) this.updatePlayer(p, dt);
     for (const p of this.players) {

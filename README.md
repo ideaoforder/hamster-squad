@@ -5,7 +5,8 @@ dress-up hamsters with swappable hats, shirts, shoes, weapons and fur colours. P
 iPads with controllers, up to 4 players.
 
 - `index.html`: the game (Phaser 4, vendored in `vendor/`). Code in `src/`:
-  - `game.js`: the rules (players, classes, enemies, waves, combat) as plain data and logic, no drawing.
+  - `game.js`: the rules (players, classes, enemies, waves, combat, pause) as plain data and logic, no drawing.
+  - `wardrobe.js`: the dress-up screen's logic (class, hat, shirt, back, shoes, fur, primary, accent); looks saved per player slot.
   - `paint.js`: code-drawn art (room, props, chest, spikes, projectiles, placeholder humans), baked into textures.
   - `actors.js`: live sprites redrawn each frame: hamsters via `hamster-rig.js`, humans via `paint.js`.
   - `scenes/`: `boot` (load and bake), `room` (game state to sprites), `hud` (panels, title, banners).
