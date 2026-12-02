@@ -65,7 +65,7 @@ select{min-height:44px;font:16px system-ui,sans-serif;border-radius:10px;border:
     <div class="btns" id="faces"></div>
   </section>
 </div>
-<p class="note">Built from <code>art/raw/hamster-base.png</code>: one body per facing and expression, plus paws and feet the game moves in code. Front-facing gear is in; back and side gear (and front-facing shoes) are next. Shoes show in the side view for now. Weapons work in every facing.</p>
+<p class="note">Built from <code>art/raw/hamster-base.png</code>: one body per facing and expression, plus paws and feet the game moves in code. Gear and weapons work in every facing.</p>
 </main>
 <script>
 {
@@ -114,17 +114,35 @@ function part(img,x,y,opt={}){
 }
 const PS=RIG.pawScale,FS=RIG.footScale;
 // ---------- gear ----------
-// Front-facing gear, placed in base-body pixels from the body's bottom centre (body spans y -259..6).
-// y is where the piece's bottom edge sits; s scales it on top of the sheet's own correction (_scale).
-// This table is the rig data the game will load; tune numbers here.
+// Gear placement per facing, in base-body pixels from the body's bottom centre (body spans y -259..6).
+// y is where the piece's bottom edge sits, x shifts it, s scales it on top of the sheet's own scale.
+// sc names which sheet scale a piece uses when it differs from its facing's (front shoes came on the
+// back/side sheet). This table is the rig data the game will load; tune numbers here.
 const CLASSES=['knight','sorcerer','archer','barbarian'];
 const GEAR_FIT={
-  knight:   {hat:{y:-150,s:.92},shirt:{y:26,s:.78},back:{y:-6,s:1.02},shoes:{s:.72}},
-  sorcerer: {hat:{y:-196,s:.86},shirt:{y:26,s:.78},shoes:{s:.72}},
-  archer:   {hat:{y:-48,s:.98,lining:true},shirt:{y:26,s:.78},back:{x:78,y:-120,s:.86,rot:.35},shoes:{s:.72}},
-  barbarian:{hat:{y:-176,s:.9},shirt:{y:26,s:.78},back:{y:-2,s:1.06},shoes:{s:.72}},
+  front:{
+    knight:   {hat:{y:-150,s:.92},shirt:{y:26,s:.78},back:{y:-6,s:1.02},shoes:{s:.62,sc:'back'}},
+    sorcerer: {hat:{y:-196,s:.86},shirt:{y:26,s:.78},shoes:{s:.62,sc:'back'}},
+    archer:   {hat:{y:-48,s:.98,lining:true},shirt:{y:26,s:.78},back:{x:78,y:-120,s:.86,rot:.35},shoes:{s:.62,sc:'back'}},
+    barbarian:{hat:{y:-176,s:.9},shirt:{y:26,s:.78},back:{y:-2,s:1.06},shoes:{s:.62,sc:'back'}},
+  },
+  back:{
+    knight:   {hat:{y:-150,s:.92},shirt:{y:26,s:.82},back:{y:-4,s:1.0},shoes:{s:.6}},
+    sorcerer: {hat:{y:-196,s:.86},shirt:{y:26,s:.82},shoes:{s:.6}},
+    archer:   {hat:{y:-48,s:.98},shirt:{y:26,s:.82},back:{x:34,y:-96,s:.82,rot:.25},shoes:{s:.6}},
+    barbarian:{hat:{y:-176,s:.9},shirt:{y:26,s:.82},back:{y:-2,s:1.04},shoes:{s:.6}},
+  },
+  side:{
+    knight:   {hat:{x:8,y:-158,s:.92},shirt:{x:4,y:26,s:.8},back:{x:-56,y:-8,s:.95},shoes:{s:.62}},
+    sorcerer: {hat:{x:2,y:-214,s:.86},shirt:{x:4,y:26,s:.8},shoes:{s:.62}},
+    archer:   {hat:{x:-22,y:-52,s:.96},shirt:{x:4,y:26,s:.8},back:{x:-80,y:-96,s:.82,rot:-.3},shoes:{s:.62}},
+    barbarian:{hat:{x:6,y:-194,s:.9},shirt:{x:4,y:26,s:.8},back:{x:-40,y:-2,s:.95},shoes:{s:.62}},
+  },
 };
-const G={};let GS=1;
+const G={},GSC={front:1,back:1,side:1};
+const fitOf=(f,cls,slot)=>GEAR_FIT[f][cls]&&GEAR_FIT[f][cls][slot];
+const gearImg=(f,cls,slot)=>G[f+'/'+cls+'-'+slot];
+const gearScale=(f,fit)=>GSC[fit.sc||f]*(fit.s||1);
 function splitLining(im){
   const mk=()=>{const c=document.createElement('canvas');c.width=im.width;c.height=im.height;return c;};
   const inner=mk(),outer=mk(),xi=inner.getContext('2d'),xo=outer.getContext('2d');
@@ -133,20 +151,20 @@ function splitLining(im){
     if(d.data[i+3]&&h>=65&&h<=160&&v<.42){for(let k=0;k<4;k++)di.data[i+k]=d.data[i+k];d.data[i+3]=0;}}
   xo.putImageData(d,0,0);xi.putImageData(di,0,0);return{inner,outer};
 }
-// A shirt is clipped to the body's outline so it wraps the round body; cached per shirt.
+// A shirt is clipped to the body's outline so it wraps the round body; cached per facing and shirt.
 const shirtCache={};
-function maskedShirt(cls){
-  if(shirtCache[cls])return shirtCache[cls];
-  const b=src['front-body'],c=document.createElement('canvas');c.width=b.width;c.height=b.height;
+function maskedShirt(f,cls){
+  const key=f+cls;if(shirtCache[key])return shirtCache[key];
+  const b=src[f+'-body'],c=document.createElement('canvas');c.width=b.width;c.height=b.height;
   const x=c.getContext('2d'),saved=ctx;
-  x.translate(b.width/2,b.height-6);ctx=x;gearDraw('shirt',cls);ctx=saved;
+  x.translate(b.width/2,b.height-6);ctx=x;gearDraw(f,'shirt',cls);ctx=saved;
   x.setTransform(1,0,0,1,0,0);x.globalCompositeOperation='destination-in';x.drawImage(b,0,0);
-  return shirtCache[cls]=c;
+  return shirtCache[key]=c;
 }
-function gearDraw(slot,cls,layer){
-  const fit=GEAR_FIT[cls]&&GEAR_FIT[cls][slot];let im=G[cls+'-'+slot];if(!im||!fit)return;
+function gearDraw(f,slot,cls,layer){
+  const fit=fitOf(f,cls,slot);let im=gearImg(f,cls,slot);if(!im||!fit)return;
   if(fit.lining){im.split=im.split||splitLining(im);im=layer==='inner'?im.split.inner:im.split.outer;}else if(layer==='inner')return;
-  const k=GS*(fit.s||1),w=im.width*k,h=im.height*k;
+  const k=gearScale(f,fit),w=im.width*k,h=im.height*k;
   ctx.save();ctx.translate(fit.x||0,fit.y);if(fit.rot)ctx.rotate(fit.rot);ctx.drawImage(im,-w/2,-h,w,h);ctx.restore();
 }
 // ---------- weapons ----------
@@ -204,35 +222,49 @@ function drawHamster(S,x,y,scale,st,t){
   if(act==='hurt'){shakeX=Math.sin(at*80)*6*(1-at/.45);sq=1+.08*(1-at/.45);}
   let body=f+'-body';
   if(f!=='back'){if(act==='attack')body+='-shout';else if(act==='hurt')body+='-hurt';else if(t%3.3<.13)body+='-blink';}
+  // feet or shoes: the shoe image and its scale for this facing, if any
+  const shoeFit=gear.shoes&&fitOf(f,gear.shoes,'shoes'),shoe=shoeFit&&gearImg(f,gear.shoes,'shoes');
+  const footImg=shoe||S[f+'-foot'],footS=shoe?gearScale(f,shoeFit):FS;
+  const bodyT=()=>{ctx.save();ctx.translate(0,-bob);ctx.rotate(lean);ctx.scale(1/sq,sq);};
+  const shirt=()=>{if(gear.shirt&&gearImg(f,gear.shirt,'shirt')){bodyT();const m=maskedShirt(f,gear.shirt);ctx.drawImage(m,-m.width/2,-m.height+6);ctx.restore();}};
+  const hat=layer=>{if(gear.hat){bodyT();gearDraw(f,'hat',gear.hat,layer);ctx.restore();}};
+  const backItem=()=>{if(gear.back){bodyT();gearDraw(f,'back',gear.back);ctx.restore();}};
+  const wAng=wpn?weaponAngle(wpn,f,act,at):0,recoil=wpn&&!WEAPONS[wpn].melee&&act==='attack'?Math.sin(Math.min(1,at/.3)*Math.PI)*14:0;
   ctx.save();ctx.translate(x+shakeX*scale,y);ctx.scale(scale*(flip?-1:1),scale);
   ctx.fillStyle='rgba(0,0,0,.3)';ctx.beginPath();ctx.ellipse(0,0,118,30,0,0,Math.PI*2);ctx.fill();
-  const shoe=gear.shoes&&G[gear.shoes+'-shoes'],sfs=shoe?GS*GEAR_FIT[gear.shoes].shoes.s:FS;
-  // behind the body
-  if(f==='side'){part(gear.shoes&&G[gear.shoes+'-shoes']||S['side-foot'],R.backFoot[0]+Math.cos(ph)*(walking?16:0),R.backFoot[1]-lift(1)-(gear.shoes?10:0),{dark:true,s:(gear.shoes?GS*GEAR_FIT[gear.shoes].shoes.s:FS)*.92});
-    part(S['side-paw'],R.backPaw[0]+(walking?-Math.sin(ph)*10:0)+thrust*10,R.backPaw[1]-bob,{dark:true,s:PS});}
-  if(f==='side'&&shoe)part(shoe,R.feet[0][0]+18-Math.cos(ph)*(walking?16:0),R.feet[0][1]-lift(0)-8,{s:sfs});
-  if(R.feetBehind)R.feet.forEach(([px,py],i)=>part(S[f+'-foot'],px,py-lift(i)*.6,{flipX:i===0,s:FS*.85}));
-  const wAng=wpn?weaponAngle(wpn,f,act,at):0,recoil=wpn&&!WEAPONS[wpn].melee&&act==='attack'?Math.sin(Math.min(1,at/.3)*Math.PI)*14:0;
-  if(wpn&&f==='back')drawWeapon(wpn,R.paws[1][0]-14,R.paws[1][1]-bob,wAng,recoil);
-  if(R.pawsBehind)R.paws.forEach(([px,py],i)=>part(S[f+'-paw'],px,py-bob+(walking?Math.sin(ph+i*Math.PI)*8:0),{flipX:i===0,dark:true,s:PS}));
-  // body, squashed from its feet
-  const bodyT=()=>{ctx.save();ctx.translate(0,-bob);ctx.rotate(lean);ctx.scale(1/sq,sq);};
-  bodyT();
-  if(f==='front'&&gear.back)gearDraw('back',gear.back);
-  if(f==='front'&&gear.hat)gearDraw('hat',gear.hat,'inner');
-  const b=S[body];ctx.drawImage(b,-b.width/2,-b.height+6);ctx.restore();
-  // in front
-  if(f==='side'&&!shoe){part(S['side-foot'],R.feet[0][0]-Math.cos(ph)*(walking?16:0),R.feet[0][1]-lift(0),{s:FS});}
+
+  // ---- behind the body
   if(f==='side'){
+    part(footImg,R.backFoot[0]+Math.cos(ph)*(walking?16:0)+(shoe?14:0),R.backFoot[1]-lift(1)-(shoe?8:0),{dark:true,s:footS*.92});
+    part(S['side-paw'],R.backPaw[0]+(walking?-Math.sin(ph)*10:0)+thrust*10,R.backPaw[1]-bob,{dark:true,s:PS});
+    if(shoe)part(shoe,R.feet[0][0]+18-Math.cos(ph)*(walking?16:0),R.feet[0][1]-lift(0)-8,{s:footS});
+    backItem();
+  }
+  if(f==='back'){
+    R.feet.forEach(([px,py],i)=>part(footImg,px,py-lift(i)*.6+(shoe?-6:0),{flipX:i===0,s:footS*(shoe?1:.85)}));
+    if(wpn)drawWeapon(wpn,R.paws[1][0]-14,R.paws[1][1]-bob,wAng,recoil);
+    R.paws.forEach(([px,py],i)=>part(S['back-paw'],px,py-bob+(walking?Math.sin(ph+i*Math.PI)*8:0),{flipX:i===0,dark:true,s:PS}));
+  }
+  if(f==='front'){backItem();hat('inner');}
+
+  // ---- body, squashed from its feet
+  bodyT();const b=S[body];ctx.drawImage(b,-b.width/2,-b.height+6);ctx.restore();
+  shirt();
+
+  // ---- in front of the body
+  if(f==='back'){backItem();hat();}
+  if(f==='side'){
+    if(!shoe)part(S['side-foot'],R.feet[0][0]-Math.cos(ph)*(walking?16:0),R.feet[0][1]-lift(0),{s:FS});
+    hat();
     const hx=R.paws[0][0]+thrust*46+(walking?Math.sin(ph)*10:0),hy=R.paws[0][1]-bob-thrust*6;
     if(wpn)drawWeapon(wpn,hx,hy,wAng,recoil);
-    part(S['side-paw'],hx,hy,{rot:-thrust*.5,s:PS});}
-  else{
-    if(f==='front'&&gear.shirt&&G[gear.shirt+'-shirt']){bodyT();const m=maskedShirt(gear.shirt);ctx.drawImage(m,-m.width/2,-m.height+6);ctx.restore();}
-    if(!R.feetBehind)R.feet.forEach(([px,py],i)=>part(S[f+'-foot'],px,py-lift(i),{flipX:i===0,s:FS}));
-    if(!R.pawsBehind)R.paws.forEach(([px,py],i)=>(wpn&&f==='front'&&i===1)||part(S[f+'-paw'],px+(i?1:-1)*thrust*10,py-bob+(walking?Math.sin(ph+i*Math.PI)*8:0)-thrust*40,{flipX:i===0,s:PS}));
-    if(f==='front'&&gear.hat){bodyT();gearDraw('hat',gear.hat);ctx.restore();}
-    if(wpn&&f==='front'){const px=96,py=-70;const hx=px+thrust*10,hy=py-bob+(walking?Math.sin(ph+Math.PI)*8:0)-thrust*40;
+    part(S['side-paw'],hx,hy,{rot:-thrust*.5,s:PS});
+  }
+  if(f==='front'){
+    R.feet.forEach(([px,py],i)=>part(footImg,px,py-lift(i)-(shoe?6:0),{flipX:i===0,s:footS}));
+    R.paws.forEach(([px,py],i)=>(wpn&&i===1)||part(S['front-paw'],px+(i?1:-1)*thrust*10,py-bob+(walking?Math.sin(ph+i*Math.PI)*8:0)-thrust*40,{flipX:i===0,s:PS}));
+    hat();
+    if(wpn){const hx=96+thrust*10,hy=-70-bob+(walking?Math.sin(ph+Math.PI)*8:0)-thrust*40;
       drawWeapon(wpn,hx,hy,wAng,recoil);part(S['front-paw'],hx,hy,{s:PS});}
   }
   ctx.restore();
@@ -269,8 +301,8 @@ walkBtn.addEventListener('click',()=>{hero.inPlace=!hero.inPlace;walkBtn.classLi
 const outfits=document.getElementById('outfits'),slotsEl=document.getElementById('slots'),SLOTS=['hat','shirt','back','shoes'];
 const cap=t=>t[0].toUpperCase()+t.slice(1);
 outfits.innerHTML=['none'].concat(CLASSES).map(c=>`<button data-o="${c}">${cap(c)}</button>`).join('');
-const outfitGear=o=>{const g={};for(const sl of SLOTS)g[sl]=o==='none'||!GEAR_FIT[o][sl]?null:o;g.weapon=o==='none'?null:CLASS_WEAPON[o];return g;};
-slotsEl.innerHTML=SLOTS.map(sl=>`<label>${cap(sl)}<select data-s="${sl}"><option value="">None</option>${CLASSES.filter(c=>GEAR_FIT[c][sl]).map(c=>`<option value="${c}">${cap(c)}</option>`).join('')}</select></label>`).join('')
+const outfitGear=o=>{const g={};for(const sl of SLOTS)g[sl]=o==='none'||!GEAR_FIT.front[o][sl]?null:o;g.weapon=o==='none'?null:CLASS_WEAPON[o];return g;};
+slotsEl.innerHTML=SLOTS.map(sl=>`<label>${cap(sl)}<select data-s="${sl}"><option value="">None</option>${CLASSES.filter(c=>GEAR_FIT.front[c][sl]).map(c=>`<option value="${c}">${cap(c)}</option>`).join('')}</select></label>`).join('')
   +`<label>Weapon<select data-s="weapon"><option value="">None</option>${Object.keys(WEAPONS).map(w=>`<option value="${w}">${cap(w)}</option>`).join('')}</select></label>`;
 function syncGear(){for(const el of slotsEl.querySelectorAll('select'))el.value=hero.gear[el.dataset.s]||'';
   for(const b of outfits.children){const g=outfitGear(b.dataset.o);b.classList.toggle('on',Object.keys(g).every(k=>(g[k]||null)===(hero.gear[k]||null)));}}
@@ -313,7 +345,10 @@ function frame(now){
   }
   requestAnimationFrame(frame);
 }
-const loadGear=()=>fetch('assets/gear/front/parts.json').then(r=>r.json()).then(m=>{GS=m._scale||1;return Promise.all(Object.keys(m).filter(k=>!k.startsWith('_')&&!k.endsWith('reference-body')).map(k=>new Promise(ok=>{const i=new Image();i.onload=()=>{G[k]=i;ok();};i.onerror=ok;i.src='assets/gear/front/'+k+'.png';})));}).catch(()=>{});
+const loadGear=()=>Promise.all([fetch('assets/gear/front/parts.json').then(r=>r.json()),fetch('assets/gear/parts.json').then(r=>r.json())]).then(([fm,bm])=>{
+  GSC.front=fm._scale||1;GSC.back=bm._scale_back||1;GSC.side=bm._scale_side||1;
+  const keys=[];for(const fc of ['front','back','side'])for(const c of CLASSES)for(const sl of SLOTS)if(GEAR_FIT[fc][c][sl])keys.push(fc+'/'+c+'-'+sl);
+  return Promise.all(keys.map(k=>new Promise(ok=>{const i=new Image();i.onload=()=>{G[k]=i;ok();};i.onerror=ok;i.src='assets/gear/'+k+'.png';})));}).catch(()=>{});
 const loadWeapons=()=>fetch('assets/gear/weapons/parts.json').then(r=>r.json()).then(m=>{WS=m._scale||1;return Promise.all(Object.keys(WEAPONS).map(w=>new Promise(ok=>{const i=new Image();i.onload=()=>{WIMG['weapons-'+w]=i;ok();};i.onerror=ok;i.src='assets/gear/weapons/weapons-'+w+'.png';})));}).catch(()=>{});
 Promise.all(NAMES.map(load).concat([loadGear(),loadWeapons()])).then(()=>{setFur(fur[0],fur[1]);requestAnimationFrame(frame);}).catch(()=>{stage.insertAdjacentHTML('beforeend','<p style="position:absolute;inset:0;display:grid;place-items:center;margin:0">Could not load assets/hamster/*.png</p>');});
 resize();

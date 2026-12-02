@@ -103,33 +103,25 @@ tasks:
       - "The game holds the bow at its wrapped grip (82% across), not the left end. That is correct for a bow; no change needed." 
 
   - id: class-gear-back-side
-    status: todo
+    status: done
     file: art/raw/gear-back-side.png
     what: >
       The same four outfits from class-gear-front, for the back and side facings, plus the front-facing
-      shoes that class-gear-front drew in side view. Must match the front pieces exactly in colours and
-      details. Start every row with a plain base body in that facing, at the size of the approved base
-      hamster (front body about 245 px wide). Three images are fine (gear-back.png, gear-side.png, shoes-front.png).
+      shoes that class-gear-front drew in side view. Rows below are as delivered: one image, back rows
+      first, with the front-facing shoe at the end of each back row.
     rows:
-      - name: shoes-front
-        sprites: [reference-body, knight: "steel boot seen from the front, toe toward the camera", sorcerer: "curled purple slipper from the front", archer: "brown boot from the front", barbarian: "wrapped leather boot from the front"]
-      - name: knight-back
-        sprites: [reference-body-back, hat, shirt, back, shoes]
-      - name: sorcerer-back
-        sprites: [reference-body-back, hat, shirt, shoes]
-      - name: archer-back
-        sprites: [reference-body-back, hat, shirt, back, shoes]
-      - name: barbarian-back
-        sprites: [reference-body-back, hat, shirt, back, shoes]
-      - name: knight-side
-        sprites: [reference-body-side, hat, shirt, back, shoes]
-      - name: sorcerer-side
-        sprites: [reference-body-side, hat, shirt, shoes]
-      - name: archer-side
-        sprites: [reference-body-side, hat, shirt, back, shoes]
-      - name: barbarian-side
-        sprites: [reference-body-side, hat, shirt, back, shoes]
-    notes: []
+      - {name: back/knight, sprites: [reference-body, hat, shirt, back, shoes, shoes-front]}
+      - {name: back/sorcerer, sprites: [reference-body, hat, shirt, shoes, shoes-front]}
+      - {name: back/archer, sprites: [reference-body, hat, shirt, back, shoes, shoes-front]}
+      - {name: back/barbarian, sprites: [reference-body, hat, shirt, back, shoes, shoes-front]}
+      - {name: side/knight, sprites: [reference-body, hat, shirt, back, shoes]}
+      - {name: side/sorcerer, sprites: [reference-body, hat, shirt, shoes]}
+      - {name: side/archer, sprites: [reference-body, hat, shirt, back, shoes]}
+      - {name: side/barbarian, sprites: [reference-body, hat, shirt, back, shoes]}
+    notes:
+      - "Delivered in chat as one image (1086x1448), committed untouched by Claude. All 42 pieces cut cleanly."
+      - "Front-facing shoes came at the end of each back row instead of a separate row; fine, the rows above record that."
+      - "Side view drawn facing right as asked. The game mirrors it for left."
 
   - id: humans
     status: todo

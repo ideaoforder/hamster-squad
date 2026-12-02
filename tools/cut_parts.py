@@ -65,11 +65,13 @@ for (rname, names), row in zip(want, rows):
         rgb = np.clip((rgb - (1 - safe) * bg) / safe, 0, 255)
         rgba = np.dstack([rgb, al * 255]).astype(np.uint8)
         key = f'{rname}-{nm}'
+        # a row name like back/knight puts its parts in a back/ subfolder: back/knight-hat.png
+        os.makedirs(os.path.dirname(os.path.join(out, key + '.png')), exist_ok=True)
         Image.fromarray(rgba).save(os.path.join(out, key + '.png'))
         manifest[key] = {'w': x1 - x0, 'h': y1 - y0, 'sheet': [int(x0), int(y0)]}
 # Sheets that start rows with a plain reference body record how much bigger or smaller they were drawn
 # than the approved base hamster, so the game draws every piece at base-hamster scale.
-refs = [v['w'] for k, v in manifest.items() if k.endswith('reference-body')]
+refs = [v['w'] for k, v in manifest.items() if k.endswith('reference-body') and not k.startswith('back/')]
 base = os.path.join(ROOT, 'assets/hamster/parts.json')
 if refs and os.path.exists(base):
     bw = json.load(open(base))['front-body']['w']
