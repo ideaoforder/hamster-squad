@@ -130,23 +130,6 @@ for r, cls in enumerate(CLASSES):
         if mask.sum() < 80:
             print(f'{facing}/{cls}-{slot}: nothing found')
             continue
-        if facing == 'side' and slot == 'hat':
-            # side-view hats get drawn with the ear poking through; fill those holes with the hat's
-            # nearest colour so the rig's own ear stays tucked under the hat
-            holes = ndi.binary_fill_holes(mask) & ~mask
-            lab, n = ndi.label(holes)
-            cell = cell.copy()
-            for k in range(1, n + 1):   # each hole gets the main colour of the hat around it
-                hole = lab == k
-                # take in the drawn ear's outline too, but never the hat's own outer edge
-                hole = ndi.binary_dilation(hole, iterations=4) & (ndi.binary_erosion(mask | holes, iterations=5) | hole)
-                ring = ndi.binary_dilation(hole, iterations=10) & mask & ~hole & ~dark(cell)
-                h_, s_, _ = hsv(cell)
-                ring &= ~(((h_ > 320) | (h_ < 15)) & (s_ > .2))   # not the ear's pink
-                if ring.any():
-                    cell[hole] = np.median(cell[ring], axis=0)
-                holes |= hole
-            mask = mask | holes
         # alpha: solid inside, soft against the background at the edge
         alpha = np.where(pa > .5, 1.0, np.clip((bgdist(cell) - 60) / 180, 0, 1)) * mask
         safe = np.maximum(alpha, 1e-3)[..., None]

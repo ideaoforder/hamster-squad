@@ -149,7 +149,7 @@ tasks:
       - "front: some stray whisker/outline bits come along where a cell's hamster differs from the plain one. Fine for now."
       - "back + side: three tries delivered. Used the second (art/raw/worn-back-side.png, both grids in one image; worn-back.png and worn-side.png are its two halves, cropped by Claude). The third was crisper but changed the knight's armour to blue; the first was blurrier with a different barbarian helmet."
       - "back + side: grids were unevenly spaced, so neighbouring hamsters' ears poked into cells; the extractor now keeps only the hamster in each cell and matches scale by height."
-      - "side: hats were drawn with the ear poking through them; the extractor fills those holes with the hat's colour."
+      - "back + side redone: two new single-facing sheets (1254x1254, crisper) replace the combined one; the side view drops the far paw. Ears poke through hats as drawn, showing the hamster's own ear (no hole filling)."
       - "Sheets come out small (hamsters about 0.55-0.75x the rig), so pieces are upscaled and a little soft. Bigger cells next time would help." 
 
   - id: humans

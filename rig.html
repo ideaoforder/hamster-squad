@@ -240,7 +240,6 @@ function drawHamster(S,x,y,scale,st,t){
   if(f==='side'){
     part(footImg,R.backFoot[0]+Math.cos(ph)*(walking?16:0)+(shoe?14:0)+sx,R.backFoot[1]-lift(1)-(shoe?8:0)+sy,{dark:true,s:footS*.92});
     if(wornShoes)wornShoe(f,gear.shoes,1,R.backFoot[0]+Math.cos(ph)*(walking?16:0),R.backFoot[1]-lift(1));
-    part(S['side-paw'],R.backPaw[0]+(walking?-Math.sin(ph)*10:0)+thrust*10,R.backPaw[1]-bob,{dark:true,s:PS});
     if(shoe)part(shoe,R.feet[0][0]+18-Math.cos(ph)*(walking?16:0)+sx,R.feet[0][1]-lift(0)-8+sy,{s:footS});
     backItem();
   }

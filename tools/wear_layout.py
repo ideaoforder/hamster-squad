@@ -54,8 +54,6 @@ def hamster(facing, layer='all'):
     if facing == 'side':
         if want_feet:
             paste(c, foot, ax + R['back_foot'][0], ay + R['back_foot'][1], FOOT_S * .92, dark=True)
-        if want_body:
-            paste(c, paw, ax + R['back_paw'][0], ay + R['back_paw'][1], PAW_S, dark=True)
     if facing == 'back':
         if want_feet:
             for x, y, fl in R['feet']:
