@@ -1,9 +1,9 @@
-// Game data: sizes, classes, enemies, waves and the one room's layout. No logic here.
+// Game data: sizes, classes, monsters. No logic here.
 
 export const W = 960, H = 540;
-export const FL = 56, FR = 904, FT = 96, FB = 494;   // floor bounds: left, right, top, bottom
+export const FL = 48, FR = 912, FT = 96, FB = 480;   // a dungeon room's floor: left, right, top, bottom (src/dungeon.js)
 export const HS = .18;                               // hamster rig scale: the body is about 44 px wide
-export const RES = 2;                                // live textures (hamsters, humans) are drawn at 2x for crisp edges
+export const RES = 2;                                // live textures (hamsters) are drawn at 2x for crisp edges
 
 export const CLASSES = {
   knight: {name: 'Knight', hp: 6, speed: 175, atkCd: .32, spCd: 4, color: '#d23b3b', special: 'Spin'},
@@ -21,21 +21,21 @@ export const LOOKS = [
   {fur: ['#3f3b3d', '#f4f1ea'], dye: {primary: null, accent: null}},
 ];
 
+// Monsters: Tiny Dungeon frames for now (src/dungeon.js), swapped for drawn art later by changing `tile`
+// (or giving a type its own art). ai picks the behaviour in Game.updateEnemy. scale: 3 = one tile.
+// touch: hurts on contact. fly: ignores props. faces: -1 if the art faces left.
 export const ETYPES = {
-  bandit: {hp: 4, speed: 95, r: 19, mass: 1},
-  archer: {hp: 3, speed: 75, r: 18, mass: 1},
-  brute: {hp: 16, speed: 58, r: 34, mass: 3},
+  slime: {tile: 108, ai: 'hop', hp: 3, speed: 260, r: 16, mass: 1, touch: 1, coins: 1},
+  rat: {tile: 123, ai: 'chase', hp: 2, speed: 110, r: 15, mass: .8, touch: 1, coins: 1},
+  bat: {tile: 120, ai: 'flutter', hp: 1, speed: 150, r: 14, mass: .6, touch: 1, fly: true, coins: 1},
+  spider: {tile: 122, ai: 'dash', hp: 3, speed: 430, r: 16, mass: 1, touch: 1, coins: 1},
+  ghost: {tile: 121, ai: 'drift', hp: 4, speed: 55, r: 16, mass: 1, touch: 1, fly: true, coins: 2},
+  crab: {tile: 110, ai: 'melee', hp: 5, speed: 85, r: 18, mass: 1.5, coins: 2},
+  mage: {tile: 111, ai: 'ranged', hp: 3, speed: 75, r: 16, mass: 1, coins: 2},
+  cyclops: {tile: 109, ai: 'brute', hp: 40, speed: 62, r: 36, mass: 4, scale: 6, boss: true, coins: 12},
 };
-export const WAVES = [[['bandit', 3]], [['bandit', 2], ['archer', 2]], [['brute', 1], ['bandit', 2], ['archer', 1]]];
-
-// The room
-export const OBST = [{x: 110, y: 150, r: 18, k: 'barrel'}, {x: 150, y: 136, r: 18, k: 'barrel'}, {x: 196, y: 148, r: 15, k: 'crate'},
-  {x: 852, y: 146, r: 15, k: 'crate'}, {x: 110, y: 452, r: 18, k: 'barrel'}, {x: 852, y: 452, r: 18, k: 'barrel'}, {x: 812, y: 462, r: 13, k: 'pot'}];
-export const SPIKES = [{x: 310, y: 180, off: 0}, {x: 650, y: 400, off: 1.5}, {x: 310, y: 404, off: .75}, {x: 650, y: 186, off: 2.25}];
-export const CHEST = {x: 800, y: 300, r: 18};
-export const SPAWNS = [[480, FT + 12], [480, FB - 12], [FL + 14, 295], [FR - 14, 295]];
-export const TORCHES = [[300, FT - 40], [660, FT - 40], [300, FB + 22], [660, FB + 22]];
-export const SPAWN_PTS = [[300, 300], [350, 250], [350, 350], [250, 300]];
+// Which monsters a room can hold, by how deep it is (rooms away from the entrance).
+export const TIERS = [['slime', 'rat', 'bat'], ['slime', 'rat', 'bat', 'spider', 'crab'], ['spider', 'crab', 'mage', 'ghost', 'bat', 'slime']];
 
 export const FONT = '"Lilita One", system-ui, sans-serif';
 export const hex = c => parseInt(c.slice(1), 16);   // '#rrggbb' -> 0xrrggbb for Phaser

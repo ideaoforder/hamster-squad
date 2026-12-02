@@ -1,5 +1,5 @@
-// The HUD over the room: player panels (portrait, hearts, special meter), coins, wave banners, and the
-// title, game-over and cleared screens. Reads the Game from the registry; changes nothing in it.
+// The HUD over the room: player panels (portrait, hearts, special meter), coins, the dungeon map,
+// banners, and the title and game-over screens. Reads the Game from the registry; changes nothing in it.
 import {W, H, CLASSES, ORDER, LOOKS, PCOL, FONT, hex} from '../config.js';
 import {LiveSprite, HamsterSprite} from '../actors.js';
 import {isTouch} from '../input.js';
@@ -30,7 +30,7 @@ export class Hud extends Phaser.Scene {
     this.shade = this.add.rectangle(0, 0, W, H, 0x0f0a16, .7).setOrigin(0);
     this.title = this.add.container(0, 0, [
       this.add.text(W / 2, 150, 'DUNGEON HAMSTERS', big(68, '#ffd23f')).setOrigin(.5),
-      this.add.text(W / 2, 190, 'hamsters vs humans', big(22, '#e6dcf5')).setOrigin(.5),
+      this.add.text(W / 2, 190, 'a co-op dungeon adventure', big(22, '#e6dcf5')).setOrigin(.5),
     ]);
     this.titleHams = ORDER.map((c, i) => {
       const h = new HamsterSprite(this, .36), x = 300 + i * 120; h.image.setPosition(x, 322);
@@ -105,7 +105,8 @@ export class Hud extends Phaser.Scene {
     }
     // banners and screens
     this.banner.setText(g.banner.t > 0 ? g.banner.text : '').setAlpha(Math.min(1, Math.max(0, g.banner.t * 2)));
-    this.again.setText(g.state === 'cleared' && g.endT > 1.2 ? 'Walk out the bottom door to head home' : '');
+    this.again.setText(g.portal && g.area === 'dungeon' ? 'Step into the gold swirl to go home' : '');
+    if (g.area === 'dungeon' && !title) this.drawMap(g);
     this.shade.setVisible(title || over).setFillStyle(0x0f0a16, title ? .7 : .6);
     this.title.setVisible(title);
     if (title) {
@@ -141,6 +142,23 @@ export class Hud extends Phaser.Scene {
         if (sw) { const sx = x + 76; sw.forEach((c, j) => { o.fillStyle(hex(c), 1); o.fillCircle(sx + j * 12, ry + 12, 6); }); o.lineStyle(1, 0x000000, .4); sw.forEach((c, j) => o.strokeCircle(sx + j * 12, ry + 12, 6)); }
       });
     });
+  }
+
+  // The dungeon map, top right: rooms you've been in, doors you've seen, where you are.
+  drawMap(g) {
+    const o = this.gfx, D = g.dungeon, cw = 16, chh = 10, gap = 4, n = D.grid, x0 = W - 8 - n * (cw + gap) - 4, y0 = 64;
+    o.fillStyle(0x0f0a16, .72); o.fillRoundedRect(x0 - 6, y0 - 6, n * (cw + gap) + 8, n * (chh + gap) + 8, 8);
+    const at = r => [x0 + r.gx * (cw + gap), y0 + r.gy * (chh + gap)];
+    for (const r of D.rooms.values()) {
+      const near = Object.keys(r.doors).some(d => { const m = D.rooms.get(D.key(r.gx + {up: 0, down: 0, left: -1, right: 1}[d], r.gy + {up: -1, down: 1, left: 0, right: 0}[d])); return m && m.visited; });
+      if (!r.visited && !near) continue;
+      const [x, y] = at(r), here = r === g.room;
+      o.fillStyle(here ? 0xffd23f : r.visited ? 0x8d8496 : 0x3b3346, 1); o.fillRect(x, y, cw, chh);
+      if (r.visited) { o.fillStyle(0x8d8496, 1);
+        if (r.doors.right) o.fillRect(x + cw, y + chh / 2 - 1, gap, 2); if (r.doors.down && r.doors.down !== 'exit') o.fillRect(x + cw / 2 - 1, y + chh, 2, gap); }
+      if (r.visited && r.kind === 'boss' && !r.cleared) { o.fillStyle(0xff4d5e, 1); o.fillCircle(x + cw / 2, y + chh / 2, 3); }
+      if (r.visited && r.chest && !r.chest.open) { o.fillStyle(0xf2b81f, 1); o.fillRect(x + cw / 2 - 3, y + chh / 2 - 2, 6, 4); }
+    }
   }
 
   heart(x, y, full) {

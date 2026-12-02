@@ -1,8 +1,10 @@
-// The game's rules as plain data and logic: players, areas and travel, classes, enemies, waves, combat, pickups.
-// Areas: 'house' and 'meadow' are calm places to walk (src/areas.js); 'dungeon' is the fighting room.
-// state: 'title', 'town' (in a calm area), or in the dungeon 'play', 'cleared', 'over'.
+// The game's rules as plain data and logic: players, areas and travel, classes, monsters, combat, pickups.
+// Areas: 'house' and 'meadow' are calm places to walk (src/areas.js); 'dungeon' is a floor of rooms
+// (src/dungeon.js) walked one screen at a time, Zelda-style: doors shut until the room's monsters are beaten.
+// state: 'title', 'town' (in a calm area), or in the dungeon 'play' and 'over'.
 // Nothing here draws. Scenes read this state and turn it into sprites (src/scenes/room.js, hud.js).
-import {FL, FR, FT, FB, CLASSES, ORDER, ETYPES, WAVES, OBST, SPIKES, CHEST, SPAWNS, SPAWN_PTS} from './config.js';
+import {FL, FR, FT, FB, CLASSES, ORDER, TIERS} from './config.js';
+import {makeDungeon, roomSolids, etype, DIRS, OPP, LANE, TS} from './dungeon.js';
 import {read, deviceIds, wantsJoin, touch, pausePressed} from './input.js';
 import {stepWardrobe, newMenu, lookFor, saveLooks} from './wardrobe.js';
 import {AREAS} from './areas.js';
@@ -15,9 +17,11 @@ const angDiff = (a, b) => { let d = (a - b) % TAU; if (d > Math.PI) d -= TAU; if
 export class Game {
   constructor() {
     this.time = 0; this.state = 'title'; this.area = 'house'; this.coins = 0;
-    this.waveIdx = 0; this.waveTimer = 0; this.queue = []; this.banner = {text: '', t: 0}; this.endT = 0;
+    this.spawnT = 0; this.queue = []; this.banner = {text: '', t: 0}; this.endT = 0;
     this.players = []; this.enemies = []; this.projs = []; this.fx = []; this.drops = [];
-    this.chestOpen = false; this.shakeReq = 0; this.paused = false;
+    this.shakeReq = 0; this.paused = false;
+    this.dungeon = null; this.room = null; this.solids = []; this.roomSeq = 0; this.portal = null;
+    this.trophies = +(localStorage.getItem('dungeon-hamsters-trophies') || 0);
   }
 
   // ---------- effects (the scenes draw these) ----------
@@ -53,21 +57,84 @@ export class Game {
 
   // ---------- areas and travel ----------
   spawnPoint(slot, entry) {
-    if (this.area === 'dungeon') return SPAWN_PTS[slot];
     const A = AREAS[this.area], [x, y] = A.entries[entry || 'start'] || Object.values(A.entries)[0];
     return [x + [-30, 30, -30, 30][slot], y + [-14, -14, 26, 26][slot]];
   }
-  // The whole party goes together. Arriving heals everyone; the dungeon starts its fight.
+  // The whole party goes together. Arriving heals everyone; going to the dungeon makes a new one.
   travel(to, entry) {
-    this.area = to; this.enemies = []; this.projs = []; this.drops = []; this.fx = [];
+    this.area = to; this.enemies = []; this.projs = []; this.drops = []; this.fx = []; this.queue = [];
     for (const p of this.players) {
-      const [x, y] = this.spawnPoint(p.slot, entry), C = CLASSES[p.cls];
-      Object.assign(p, {x, y, hp: C.hp, maxHp: C.hp, down: false, revive: 0, inv: 1, spin: 0, ram: 0, actName: null, prev: {atk: true, sp: true, swap: true}});
+      const C = CLASSES[p.cls];
+      Object.assign(p, {hp: C.hp, maxHp: C.hp, down: false, revive: 0, inv: 1, spin: 0, ram: 0, actName: null, prev: {atk: true, sp: true, swap: true}});
       p.menu.open = false;
     }
-    if (to === 'dungeon') { this.chestOpen = false; this.state = 'play'; this.startWave(0, 1.2); }
-    else { this.state = 'town'; this.banner = {text: '', t: 0}; }
+    if (to === 'dungeon') {
+      this.dungeon = makeDungeon(Math.floor(Math.random() * 1e9)); this.state = 'play'; this.portal = null;
+      this.enterRoom(this.dungeon.rooms.get(this.dungeon.start), 'down');
+      this.banner = {text: 'Into the dungeon!', t: 1.8};
+    } else {
+      this.state = 'town'; this.banner = {text: '', t: 0}; this.dungeon = this.room = null;
+      for (const p of this.players) [p.x, p.y] = this.spawnPoint(p.slot, entry);
+    }
   }
+
+  // ---------- dungeon rooms ----------
+  // Step into a room; the party appears just inside the door on `side`.
+  enterRoom(room, side) {
+    for (const c of this.drops) this.coins++;   // coins left on the floor come along
+    this.room = room; room.visited = true; this.roomSeq++;
+    this.enemies = []; this.projs = []; this.drops = []; this.fx = []; this.queue = [];
+    this.solids = roomSolids(room);
+    this.portal = room.kind === 'boss' && room.cleared ? {x: 480, y: 300} : null;   // the way home, once the boss is beaten
+    const mid = {up: [480, FT + 40], down: [480, FB - 30], left: [FL + 40, 300], right: [FR - 40, 300]}[side];
+    for (const p of this.players) {
+      const a = p.slot % 2 ? 1 : -1, b = p.slot >> 1;
+      p.x = mid[0] + (side === 'up' || side === 'down' ? a * 30 : (side === 'left' ? 1 : -1) * b * 40);
+      p.y = mid[1] + (side === 'left' || side === 'right' ? a * 28 : (side === 'up' ? 1 : -1) * b * 40);
+      p.inv = Math.max(p.inv, .6); p.spin = 0; p.ram = 0;
+    }
+    if (!room.cleared) {
+      const list = [...room.enemies], tier = TIERS[Math.min(TIERS.length - 1, Math.max(0, room.depth - 1))];
+      for (let k = 1; k < this.players.length; k++) list.push(tier[Math.floor(Math.random() * tier.length)]);   // more hamsters, more monsters
+      this.queue = list.map(t => ({type: t, t: .25})); this.spawnT = .6;
+      if (room.kind === 'boss') this.banner = {text: 'The Cyclops!', t: 2};
+    }
+  }
+  // Somewhere on the floor for a monster to pop in: not on a prop, not on top of a hamster.
+  spawnSpot(type) {
+    if (etype(type).boss) return [480, 230];
+    for (let k = 0; k < 60; k++) {
+      const x = TS * (1.5 + Math.floor(Math.random() * 18)), y = TS * (3 + Math.floor(Math.random() * 7)) + 30;
+      if (this.solids.some(s => x > s.x - 20 && x < s.x + s.w + 20 && y > s.y - 20 && y < s.y + s.h + 30)) continue;
+      if (this.players.some(p => Math.hypot(p.x - x, p.y - y) < 230)) continue;
+      return [x, y];
+    }
+    return [480, 230];
+  }
+  roomCleared() {
+    const r = this.room; r.cleared = true;
+    this.banner = {text: r.kind === 'boss' ? 'You beat the dungeon!' : 'Room cleared!', t: r.kind === 'boss' ? 3 : 1.2};
+    if (r.chest) { r.chestShown = true; this.solids = roomSolids(r); this.poof(r.chest.x, r.chest.y); this.sparks(r.chest.x, r.chest.y - 20, 16, '#ffe066'); }
+    if (r.kind === 'boss') {
+      this.portal = {x: 480, y: 300}; this.trophies++;
+      try { localStorage.setItem('dungeon-hamsters-trophies', String(this.trophies)); } catch (e) {}
+      this.sparks(480, 280, 30, '#ffe066'); this.shake(5);
+    }
+  }
+  openChest(r) {
+    r.chest.open = true; this.banner = {text: 'Treasure!', t: 1.6};
+    for (let i = 0; i < 15; i++) this.drops.push({x: r.chest.x, y: r.chest.y + 10, vx: rnd(-200, 200), vy: rnd(20, 200), t: 0});
+    for (const p of this.players) { if (p.down) { p.down = false; p.revive = 0; } p.hp = p.maxHp; }
+    this.sparks(r.chest.x, r.chest.y - 20, 24, '#ffe066'); this.floatText(r.chest.x, r.chest.y - 60, 'Everyone healed!', '#9effa0');
+  }
+  // Through a door: the start room's bottom door goes back outside.
+  leaveRoom(dir) {
+    const r = this.room, D = this.dungeon;
+    if (r.doors[dir] === 'exit') { this.travel('meadow', 'dungeon'); return; }
+    const next = D.rooms.get(D.key(r.gx + DIRS[dir][0], r.gy + DIRS[dir][1]));
+    if (next) this.enterRoom(next, OPP[dir]);
+  }
+
   // Walking around a calm area: bump into things, open the wardrobe, go through doors.
   updateTown(dt) {
     const A = AREAS[this.area];
@@ -85,48 +152,31 @@ export class Game {
     for (const ex of A.exits) if (P.some(p => p.x > ex.x && p.x < ex.x + ex.w && p.y > ex.y && p.y < ex.y + ex.h)) { this.travel(ex.to, ex.entry); return; }
   }
 
-  // ---------- waves ----------
-  startWave(i, delay) {
-    this.waveIdx = i; this.waveTimer = delay; this.queue = [];
-    const list = []; for (const [t, n] of WAVES[i]) for (let k = 0; k < n; k++) list.push(t);
-    for (let k = 1; k < this.players.length; k++) list.push(i === 0 || k % 2 ? 'bandit' : 'archer');
-    for (const t of list) this.queue.push({type: t, t: .45});
-    this.banner = {text: i === WAVES.length - 1 ? 'Final wave!' : 'Wave ' + (i + 1), t: 1.8};
-  }
-  spawnEnemy(type) {
-    const T = ETYPES[type], s = SPAWNS[Math.floor(Math.random() * 4)];
-    const x = s[0] + rnd(-12, 12), y = s[1] + rnd(-8, 8);
+  spawnEnemy(type, x, y) {
+    const T = etype(type);
     this.enemies.push({type, x, y, r: T.r, hp: T.hp, maxHp: T.hp, kx: 0, ky: 0, flash: 0, atkCd: rnd(.6, 1.3), windup: 0, windMax: 1,
-      spawn: .5, face: 1, walk: 0, strafe: Math.random() < .5 ? 1 : -1, spikeT: 0, aimX: 1, aimY: 0, dead: false});
+      spawn: .5, face: 1, walk: 0, strafe: Math.random() < .5 ? 1 : -1, aimX: 1, aimY: 0, dead: false,
+      vx: 0, vy: 0, hopT: 0, rest: rnd(.3, 1), dashT: 0, lift: 0, t: rnd(0, 6)});
     this.poof(x, y);
   }
-  roomCleared() {
-    this.state = 'cleared'; this.endT = 0; this.chestOpen = true; this.banner = {text: 'Room cleared!', t: 999};
-    for (let i = 0; i < 12; i++) this.drops.push({x: CHEST.x, y: CHEST.y, vx: rnd(-220, 60), vy: rnd(-160, 160), t: 0});
-    this.sparks(CHEST.x, CHEST.y - 14, 24, '#ffe066');
-  }
-  resetRun() {
-    this.enemies = []; this.projs = []; this.drops = []; this.coins = 0; this.chestOpen = false; this.state = 'play';
-    this.players.forEach((p, i) => { const C = CLASSES[p.cls];
-      Object.assign(p, {x: SPAWN_PTS[i][0], y: SPAWN_PTS[i][1], hp: C.hp, maxHp: C.hp, down: false, revive: 0, inv: 1, spT: 0, atkT: 0, spin: 0, ram: 0}); });
-    this.startWave(0, 1.2);
-  }
+  // Height of a monster's middle above its feet (projectiles aim there).
+  bodyY(e) { const T = etype(e.type); return e.y - T.scale * 16 * .45 - e.lift; }
 
   // ---------- combat ----------
   shoot(x, y, a, spd, dmg, team, kind, life) { this.projs.push({x, y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, dmg, team, kind, life: life || 1, r: kind === 'orb' ? 8 : 4}); }
   damageEnemy(e, dmg, sx, sy, kb) {
     if (e.dead || e.spawn > 0) return;
     e.hp -= dmg; e.flash = .12;
-    const dx = e.x - sx, dy = e.y - sy, d = Math.hypot(dx, dy) || 1, m = ETYPES[e.type].mass;
-    e.kx += dx / d * kb / m; e.ky += dy / d * kb / m;
-    if (dmg >= (e.type === 'brute' ? 5 : 2)) e.windup = 0;
-    this.floatText(e.x, e.y - (e.type === 'brute' ? 150 : 92), dmg, '#ffe066');
-    this.sparks(e.x, e.y - 22, 5, '#fff2a8');
+    const T = etype(e.type), dx = e.x - sx, dy = e.y - sy, d = Math.hypot(dx, dy) || 1;
+    e.kx += dx / d * kb / T.mass; e.ky += dy / d * kb / T.mass;
+    if (dmg >= (T.boss ? 5 : 2)) { e.windup = 0; e.dashT = 0; }
+    this.floatText(e.x, e.y - T.scale * 16 - 14, dmg, '#ffe066');
+    this.sparks(e.x, this.bodyY(e), 5, '#fff2a8');
     if (e.hp <= 0) {
-      e.dead = true; this.sparks(e.x, e.y - 22, 16, '#ffb347'); this.poof(e.x, e.y);
-      const n = e.type === 'brute' ? 6 : 1 + Math.floor(Math.random() * 2);
+      e.dead = true; this.sparks(e.x, this.bodyY(e), 16, '#ffb347'); this.poof(e.x, e.y);
+      const n = T.coins + Math.floor(Math.random() * 2);
       for (let i = 0; i < n; i++) this.drops.push({x: e.x, y: e.y, vx: rnd(-90, 90), vy: rnd(-90, 90), t: 0});
-      if (e.type === 'brute') this.shake(6);
+      if (T.boss) this.shake(8);
     }
   }
   hitCircle(x, y, R, dmg, kb) { for (const e of this.enemies) if (Math.hypot(e.x - x, e.y - y) < R + e.r) this.damageEnemy(e, dmg, x, y, kb); }
@@ -187,55 +237,95 @@ export class Game {
   }
   nearestPlayer(e) { let best = null, bd = 1e9; for (const p of this.players) { if (p.down) continue; const d = Math.hypot(p.x - e.x, p.y - e.y); if (d < bd) { bd = d; best = p; } } return best; }
   updateEnemy(e, dt) {
-    e.flash -= dt; e.atkCd -= dt; e.spikeT -= dt;
+    const T = etype(e.type);
+    e.flash -= dt; e.atkCd -= dt; e.t += dt;
     e.x += e.kx * dt; e.y += e.ky * dt; const f = Math.exp(-9 * dt); e.kx *= f; e.ky *= f;
     if (e.spawn > 0) { e.spawn -= dt; return; }
-    const T = ETYPES[e.type], tg = this.nearestPlayer(e);
+    const tg = this.nearestPlayer(e);
     if (!tg) return;
     const dx = tg.x - e.x, dy = tg.y - e.y, d = Math.hypot(dx, dy) || 1;
-    if (e.windup <= 0) e.face = dx < 0 ? -1 : 1;
-    if (e.type === 'archer') {
-      if (e.windup > 0) { e.windup -= dt; if (e.windup <= 0) { this.shoot(e.x, e.y - 30, Math.atan2(e.aimY, e.aimX), 270, 1, 'e', 'earrow', 1.8); e.atkCd = 2.2; } return; }
-      const want = d > 300 ? 1 : d < 190 ? -1 : 0, sx = -dy / d, sy = dx / d;
-      e.x += (dx / d * want + sx * .6 * e.strafe) * T.speed * dt; e.y += (dy / d * want + sy * .6 * e.strafe) * T.speed * dt; e.walk += dt * 9;
-      if (Math.random() < dt * .4) e.strafe *= -1;
-      if (e.atkCd <= 0 && d < 460) { e.windup = e.windMax = .5; e.aimX = dx / d; e.aimY = dy / d; }
-      return;
-    }
-    const brute = e.type === 'brute', reach = brute ? 68 : 44;
-    if (e.windup > 0) {
-      e.windup -= dt;
-      if (e.windup <= 0) {
-        const R = brute ? 70 : 30, off = brute ? 42 : 28, sx = e.x + e.aimX * off, sy = e.y + e.aimY * off;
-        for (const p of this.players) if (Math.hypot(p.x - sx, p.y - sy) < R + p.r) this.hurtPlayer(p, brute ? 2 : 1);
-        if (brute) { this.shake(6); this.addFx({t: 'shock', x: sx, y: sy, R, life: .3, max: .3}); }
-        else this.addFx({t: 'swoosh', x: e.x, y: e.y - 24, a: Math.atan2(e.aimY, e.aimX), r: 30, arc: 1.8, life: .15, max: .15, col: '#ffcf9e'});
-        e.atkCd = brute ? 1.6 : 1.0;
+    const move = (vx, vy) => { e.x += vx * dt; e.y += vy * dt; e.walk += dt * 9; if (Math.abs(vx) > 5) e.face = vx < 0 ? -1 : 1; };
+    if (e.windup <= 0 && e.dashT <= 0) e.face = dx < 0 ? -1 : 1;
+    switch (T.ai) {
+      case 'chase': {   // straight at you, a little wobbly
+        const w = Math.sin(e.t * 5) * .5; move((dx / d - dy / d * w) * T.speed, (dy / d + dx / d * w) * T.speed); break;
       }
-      return;
+      case 'hop': {     // sits, then bounces at you
+        if (e.hopT > 0) { e.hopT -= dt; move(e.vx, e.vy); e.lift = Math.sin(Math.PI * Math.max(0, e.hopT) / .4) * 22; }
+        else { e.lift = 0; e.rest -= dt; if (e.rest <= 0) { e.hopT = .4; e.rest = rnd(.5, 1.1); const s = Math.min(T.speed, d / .4); e.vx = dx / d * s; e.vy = dy / d * s; } }
+        break;
+      }
+      case 'flutter': { // swoops about, roughly towards you
+        e.vx += (dx / d * T.speed - e.vx) * 1.8 * dt + rnd(-1, 1) * 900 * dt; e.vy += (dy / d * T.speed - e.vy) * 1.8 * dt + rnd(-1, 1) * 900 * dt;
+        const v = Math.hypot(e.vx, e.vy); if (v > T.speed * 1.4) { e.vx *= T.speed * 1.4 / v; e.vy *= T.speed * 1.4 / v; }
+        move(e.vx, e.vy); e.lift = 26 + Math.sin(e.t * 9) * 5; break;
+      }
+      case 'drift': {   // slow, floats through props
+        move(dx / d * T.speed, dy / d * T.speed); e.lift = 12 + Math.sin(e.t * 2.5) * 6; break;
+      }
+      case 'dash': {    // creeps, crouches (watch the line), then darts
+        if (e.dashT > 0) { e.dashT -= dt; move(e.aimX * T.speed, e.aimY * T.speed); }
+        else if (e.windup > 0) { e.windup -= dt; if (e.windup <= 0) e.dashT = .32; }
+        else { move(dx / d * 55, dy / d * 55); if (e.atkCd <= 0 && d < 340) { e.windup = e.windMax = .6; e.aimX = dx / d; e.aimY = dy / d; e.atkCd = 1.8; } }
+        break;
+      }
+      case 'ranged': {  // keeps its distance and casts
+        if (e.windup > 0) { e.windup -= dt; if (e.windup <= 0) { this.shoot(e.x, this.bodyY(e), Math.atan2(e.aimY, e.aimX), 250, 1, 'e', 'bolt', 2); e.atkCd = 2.2; } break; }
+        const want = d > 300 ? 1 : d < 190 ? -1 : 0, sx = -dy / d, sy = dx / d;
+        move((dx / d * want + sx * .6 * e.strafe) * T.speed, (dy / d * want + sy * .6 * e.strafe) * T.speed);
+        if (Math.random() < dt * .4) e.strafe *= -1;
+        if (e.atkCd <= 0 && d < 460) { e.windup = e.windMax = .55; e.aimX = dx / d; e.aimY = dy / d; }
+        break;
+      }
+      default: {        // 'melee' and 'brute': walk up, wind up (watch the red circle), swing
+        const brute = T.ai === 'brute', reach = brute ? 72 : 44;
+        if (e.windup > 0) {
+          e.windup -= dt;
+          if (e.windup <= 0) {
+            const R = brute ? 74 : 30, off = brute ? 44 : 28, sx = e.x + e.aimX * off, sy = e.y + e.aimY * off;
+            for (const p of this.players) if (Math.hypot(p.x - sx, p.y - sy) < R + p.r) this.hurtPlayer(p, brute ? 2 : 1);
+            if (brute) { this.shake(6); this.addFx({t: 'shock', x: sx, y: sy, R, life: .3, max: .3}); }
+            else this.addFx({t: 'swoosh', x: e.x, y: e.y - 24, a: Math.atan2(e.aimY, e.aimX), r: 30, arc: 1.8, life: .15, max: .15, col: '#ffcf9e'});
+            e.atkCd = brute ? 1.5 : 1.0;
+          }
+          break;
+        }
+        if (d > reach - 4) move(dx / d * T.speed, dy / d * T.speed);
+        if (d < reach + 10 && e.atkCd <= 0) { e.windup = e.windMax = brute ? .8 : .45; e.aimX = dx / d; e.aimY = dy / d; }
+      }
     }
-    if (d > reach - 4) { e.x += dx / d * T.speed * dt; e.y += dy / d * T.speed * dt; e.walk += dt * 9; }
-    if (d < reach + 10 && e.atkCd <= 0) { e.windup = e.windMax = brute ? .8 : .45; e.aimX = dx / d; e.aimY = dy / d; }
+    if (T.touch) for (const p of this.players) if (!p.down && Math.hypot(p.x - e.x, p.y - e.y) < p.r + e.r - 2) this.hurtPlayer(p, T.touch);
   }
-  confine(o) {
-    o.x = clamp(o.x, FL + o.r, FR - o.r); o.y = clamp(o.y, FT + 8, FB - 6);
-    for (const ob of OBST.concat([CHEST])) { const dx = o.x - ob.x, dy = o.y - ob.y, d = Math.hypot(dx, dy) || .01, m = o.r + ob.r;
-      if (d < m) { o.x = ob.x + dx / d * m; o.y = ob.y + dy / d * m; } }
+  // Keep someone on the room's floor and out of its props. Hamsters may step into an open doorway.
+  confine(o, player) {
+    const r = this.room, fly = !player && etype(o.type).fly;
+    let x0 = FL + o.r, x1 = FR - o.r, y0 = FT + 8, y1 = FB - 4;
+    if (player) for (const d of Object.keys(r.doors)) {
+      if (!r.cleared && r.doors[d] !== 'exit') break;
+      const [a, b] = LANE[d];
+      if ((d === 'up' || d === 'down') && o.x > a + 4 && o.x < b - 4) { if (d === 'up') y0 = FT - 60; else y1 = FB + 60; }
+      if ((d === 'left' || d === 'right') && o.y > a + 4 && o.y < b + 10) { if (d === 'left') x0 = FL - 60; else x1 = FR + 60; }
+    }
+    // inside a doorway: keep within its sides
+    if (o.y < FT + 8 || o.y > FB - 4) { const [a, b] = LANE.up; o.x = clamp(o.x, a + o.r * .6, b - o.r * .6); }
+    else if (o.x < FL + o.r || o.x > FR - o.r) { const [a, b] = LANE.left; o.y = clamp(o.y, a + 8, b + 6); }
+    o.x = clamp(o.x, x0, x1); o.y = clamp(o.y, y0, y1);
+    if (!fly) boxes(o, this.solids);
   }
   separate() {
     const b = this.players.filter(p => !p.down).concat(this.enemies.filter(e => e.spawn <= 0));
+    const mass = o => o.type ? etype(o.type).mass : 1.5;
     for (let i = 0; i < b.length; i++) for (let j = i + 1; j < b.length; j++) {
       const A = b[i], B = b[j]; if (A.ram > 0 || B.ram > 0) continue;
       const dx = B.x - A.x, dy = B.y - A.y, d = Math.hypot(dx, dy) || .01, m = A.r + B.r;
-      if (d < m) { const ma = A.type ? ETYPES[A.type].mass : 1.5, mb = B.type ? ETYPES[B.type].mass : 1.5, o = m - d, wa = mb / (ma + mb), wb = ma / (ma + mb);
+      if (d < m) { const ma = mass(A), mb = mass(B), o = m - d, wa = mb / (ma + mb), wb = ma / (ma + mb);
         A.x -= dx / d * o * wa; A.y -= dy / d * o * wa; B.x += dx / d * o * wb; B.y += dy / d * o * wb; }
     }
-    for (const o of this.players) this.confine(o); for (const o of this.enemies) this.confine(o);
+    for (const o of this.players) this.confine(o, true); for (const o of this.enemies) this.confine(o, false);
   }
-  spikeState(s) { const ph = (this.time + s.off) % 3; return ph > 2 ? 'up' : ph > 1.55 ? 'warn' : 'down'; }
 
   update(dt) {
-    if (pausePressed() && ['play', 'cleared', 'over', 'town'].includes(this.state)) this.paused = !this.paused;
+    if (pausePressed() && ['play', 'over', 'town'].includes(this.state)) this.paused = !this.paused;
     if (this.paused) { touch.tap = false; return; }
     this.time += dt;
     for (const id of deviceIds()) { if (this.players.some(p => p.dev === id)) continue; if (wantsJoin(id)) this.joinPlayer(id); }
@@ -254,25 +344,20 @@ export class Game {
       p.revive = helper ? p.revive + dt : Math.max(0, p.revive - dt);
       if (p.revive >= 1.5) { p.down = false; p.revive = 0; p.hp = Math.ceil(p.maxHp / 2); p.inv = 1.5; this.sparks(p.x, p.y - 20, 14, '#9effa0'); this.floatText(p.x, p.y - 64, 'Revived!', '#9effa0'); }
     }
-    if (this.state === 'play') {
-      if (this.waveTimer > 0) this.waveTimer -= dt;
-      else if (this.queue.length) { this.queue[0].t -= dt; if (this.queue[0].t <= 0) this.spawnEnemy(this.queue.shift().type); }
-      else if (!this.enemies.length) { if (this.waveIdx < WAVES.length - 1) this.startWave(this.waveIdx + 1, 1.6); else this.roomCleared(); }
+    const room = this.room;
+    if (this.state === 'play' && !room.cleared) {
+      if (this.spawnT > 0) this.spawnT -= dt;
+      else if (this.queue.length) { this.queue[0].t -= dt; if (this.queue[0].t <= 0) { const t = this.queue.shift().type, [x, y] = this.spawnSpot(t); this.spawnEnemy(t, x, y); } }
+      else if (!this.enemies.length) this.roomCleared();
     }
     for (const e of this.enemies) this.updateEnemy(e, dt);
     this.separate();
-    for (const s of SPIKES) {
-      if (this.spikeState(s) !== 'up') continue;
-      const inSpike = (x, y) => Math.abs(x - s.x) < 32 && Math.abs(y - s.y) < 24;
-      for (const p of this.players) if (inSpike(p.x, p.y)) this.hurtPlayer(p, 1);
-      for (const e of this.enemies) if (e.spawn <= 0 && e.spikeT <= 0 && inSpike(e.x, e.y)) { e.spikeT = .8; this.damageEnemy(e, 1, e.x, e.y + 1, 10); }
-    }
     for (const q of this.projs) {
       q.x += q.vx * dt; q.y += q.vy * dt; q.life -= dt;
-      if (q.x < FL || q.x > FR || q.y < FT - 20 || q.y > FB || OBST.some(o => Math.hypot(o.x - q.x, o.y - 16 - q.y) < o.r)) { q.life = 0; this.sparks(q.x, q.y, 4, '#dddddd'); continue; }
+      if (q.x < FL || q.x > FR || q.y < FT - 30 || q.y > FB || this.solids.some(b => q.x > b.x && q.x < b.x + b.w && q.y + 20 > b.y && q.y + 20 < b.y + b.h)) { q.life = 0; this.sparks(q.x, q.y, 4, '#dddddd'); continue; }
       if (q.team === 'p') {
         for (const e of this.enemies) { if (e.dead || e.spawn > 0) continue;
-          if (Math.hypot(e.x - q.x, e.y - 30 - q.y) < e.r + q.r + 6) { this.damageEnemy(e, q.dmg, q.x - q.vx * .05, q.y - q.vy * .05, q.kind === 'orb' ? 200 : 130); q.life = 0; if (q.kind === 'orb') this.sparks(q.x, q.y, 8, '#c99bff'); break; } }
+          if (Math.hypot(e.x - q.x, this.bodyY(e) - q.y) < e.r + q.r + 6) { this.damageEnemy(e, q.dmg, q.x - q.vx * .05, q.y - q.vy * .05, q.kind === 'orb' ? 200 : 130); q.life = 0; if (q.kind === 'orb') this.sparks(q.x, q.y, 8, '#c99bff'); break; } }
       } else for (const p of this.players) { if (!p.down && Math.hypot(p.x - q.x, p.y - 20 - q.y) < p.r + q.r) { this.hurtPlayer(p, q.dmg); q.life = 0; break; } }
     }
     this.projs = this.projs.filter(q => q.life > 0);
@@ -285,7 +370,7 @@ export class Game {
     this.fx = this.fx.filter(f => f.life > 0);
     for (const c of this.drops) {
       c.t += dt; c.x += c.vx * dt; c.y += c.vy * dt; c.vx *= Math.exp(-4 * dt); c.vy *= Math.exp(-4 * dt);
-      c.x = clamp(c.x, FL + 8, FR - 8); c.y = clamp(c.y, FT + 8, FB - 6);
+      c.x = clamp(c.x, FL + 8, FR - 8); c.y = clamp(c.y, FT + 8, FB - 6); boxes(c, this.solids, 6);
       if (c.t < .3) continue;
       for (const p of this.players) { if (p.down) continue; const dx = p.x - c.x, dy = p.y - c.y, d = Math.hypot(dx, dy);
         if (d < 18) { c.got = true; this.coins++; this.sparks(c.x, c.y, 3, '#ffe066'); break; }
@@ -293,24 +378,38 @@ export class Game {
     }
     this.drops = this.drops.filter(c => !c.got);
     this.enemies = this.enemies.filter(e => !e.dead);
-    if (this.state === 'over' || this.state === 'cleared') this.endT += dt;
+    if (this.state === 'over') this.endT += dt;
     // knocked out: wake up at home
     if (this.state === 'over' && this.endT > 1.2 && this.players.some(p => p.atkEdge)) { this.travel('house', 'start'); return; }
-    // room cleared: walk out through the bottom door to go back to the meadow
-    if (this.state === 'cleared' && this.players.some(p => !p.down && p.x > 444 && p.x < 516 && p.y > FB - 20)) this.travel('meadow', 'dungeon');
+    if (this.state !== 'play') return;
+    const up = this.players.filter(p => !p.down);
+    // the treasure chest: walk up and press attack
+    if (room.chest && room.chestShown && !room.chest.open && up.some(p => p.atkEdge && Math.hypot(p.x - room.chest.x, p.y - room.chest.y) < 70)) this.openChest(room);
+    // the way home after the boss
+    if (this.portal && up.some(p => Math.hypot(p.x - this.portal.x, p.y - this.portal.y) < 34)) { this.travel('meadow', 'dungeon'); return; }
+    // through a door (anyone who's up can lead; the party follows)
+    for (const p of up) {
+      const dir = p.y < FT - 26 ? 'up' : p.y > FB + 30 ? 'down' : p.x < FL - 26 ? 'left' : p.x > FR + 26 ? 'right' : null;
+      if (dir) { this.leaveRoom(dir); return; }
+    }
   }
 }
 
 // Keep a hamster inside an area's bounds and out of its solids (circles and boxes).
 function collide(o, A) {
   const b = A.bounds; o.x = clamp(o.x, b.x0, b.x1); o.y = clamp(o.y, b.y0, b.y1);
-  for (const s of A.solids) {
-    if (s.r) { const dx = o.x - s.x, dy = o.y - s.y, d = Math.hypot(dx, dy) || .01, m = o.r + s.r; if (d < m) { o.x = s.x + dx / d * m; o.y = s.y + dy / d * m; } continue; }
+  boxes(o, A.solids);
+}
+// Push a circle (o.x, o.y, o.r or r) out of solid circles ({x, y, r}) and boxes ({x, y, w, h}).
+function boxes(o, solids, rad) {
+  const or = rad || o.r;
+  for (const s of solids) {
+    if (s.r) { const dx = o.x - s.x, dy = o.y - s.y, d = Math.hypot(dx, dy) || .01, m = or + s.r; if (d < m) { o.x = s.x + dx / d * m; o.y = s.y + dy / d * m; } continue; }
     const cx = clamp(o.x, s.x, s.x + s.w), cy = clamp(o.y, s.y, s.y + s.h), dx = o.x - cx, dy = o.y - cy, d = Math.hypot(dx, dy);
-    if (d < o.r) {
-      if (d > .01) { o.x = cx + dx / d * o.r; o.y = cy + dy / d * o.r; }
+    if (d < or) {
+      if (d > .01) { o.x = cx + dx / d * or; o.y = cy + dy / d * or; }
       else { const l = o.x - s.x, rgt = s.x + s.w - o.x, t = o.y - s.y, bt = s.y + s.h - o.y, m = Math.min(l, rgt, t, bt);   // inside: leave by the nearest side
-        if (m === l) o.x = s.x - o.r; else if (m === rgt) o.x = s.x + s.w + o.r; else if (m === t) o.y = s.y - o.r; else o.y = s.y + s.h + o.r; }
+        if (m === l) o.x = s.x - or; else if (m === rgt) o.x = s.x + s.w + or; else if (m === t) o.y = s.y - or; else o.y = s.y + s.h + or; }
     }
   }
 }

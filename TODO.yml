@@ -152,28 +152,30 @@ tasks:
       - "back + side redone: two new single-facing sheets (1254x1254, crisper) replace the combined one; the side view drops the far paw. Ears poke through hats as drawn, showing the hamster's own ear (no hole filling)."
       - "Sheets come out small (hamsters about 0.55-0.75x the rig), so pieces are upscaled and a little soft. Bigger cells next time would help." 
 
-  - id: humans
+  - id: monsters
     status: todo
-    file: art/raw/humans.png
+    file: art/raw/monsters.png
+    reference: art/raw/enemy-concept.png
     what: >
-      The first three human enemies, ordinary frame-by-frame sheets (not modular). Facing right,
-      feet on one line, same outline weight and scale as the hamsters. Bandits wear brown tunics and
-      red headbands; the brute is big and bare-armed with a dented iron helmet and a spiked mace.
-      One image per character is fine (bandit.png, bandit-archer.png, brute.png).
-    characters:
-      - name: bandit
-        height_on_screen: 75
-        rows: {idle: 2, walk: 6, windup: 2, attack: 2, hurt: 1}
-        weapon: short sword
-      - name: bandit-archer
-        height_on_screen: 75
-        rows: {idle: 2, walk: 6, draw: 2, shoot: 1, hurt: 1}
-        weapon: bow (no arrow drawn in flight; the game draws arrows)
-      - name: brute
-        height_on_screen: 120
-        rows: {idle: 2, walk: 6, windup: 2, smash: 2, hurt: 1}
-        weapon: spiked mace, raised high in windup, slammed down in smash
-    notes: []
+      The dungeon's monsters, in the style of the enemy concept sheet (art/raw/enemy-concept.png): thick
+      dark outline, soft shading, same scale as the hamsters. The game is top-down like Zelda, and monsters
+      are animated in code (bobbing, hopping, squashing, flipping left/right), so each one needs just ONE
+      clean pose, facing the viewer (or three-quarter facing right), on a transparent or flat background,
+      one monster per cell of an even grid, feet (or the bottom of the body) on the cell's bottom line.
+      Right now these are Kenney's Tiny Dungeon pixel sprites; each drawing replaces one.
+    monsters:
+      - {name: slime, size: small, note: "green blob with a face; it hops"}
+      - {name: rat, size: small, note: "brown rat; it scurries"}
+      - {name: bat, size: small, note: "wings spread; it flutters (the concept sheet's eyeball bat works here)"}
+      - {name: spider, size: small, note: "purple, as on the concept sheet; it darts"}
+      - {name: ghost, size: small, note: "pale, a little see-through; it drifts through things"}
+      - {name: crab, size: medium, note: "red crab or the concept sheet's scorpion; it pinches"}
+      - {name: mage, size: medium, note: "the concept sheet's hooded wizard; it casts green bolts from a distance"}
+      - {name: cyclops, size: boss, note: "the boss, twice as tall as a hamster; the concept sheet's troll could be it"}
+      - {name: skeleton, size: medium, note: "from the concept sheet, sword and shield; not in the game yet"}
+      - {name: octo-eyeball, size: medium, note: "from the concept sheet; not in the game yet"}
+    notes:
+      - "The old 'humans' task is dropped: the game went Zelda-ward, monsters instead of humans."
 
   - id: effects
     status: todo

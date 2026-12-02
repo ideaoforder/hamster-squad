@@ -1,18 +1,20 @@
 # Dungeon Hamsters
 
-A co-op dungeon crawler: hamsters vs humans. Four classes (Knight, Sorcerer, Archer, Barbarian),
+A co-op, Zelda-style dungeon crawler starring hamsters. Four classes (Knight, Sorcerer, Archer, Barbarian),
 dress-up hamsters with swappable hats, shirts, shoes, weapons and fur colours. Phaser web build for
 iPads with controllers, up to 4 players.
 
 - `index.html`: the game (Phaser 4, vendored in `vendor/`). Code in `src/`:
-  - `game.js`: the rules (players, classes, enemies, waves, combat, pause) as plain data and logic, no drawing.
+  - `game.js`: the rules (players, classes, monsters, rooms, combat, pause) as plain data and logic, no drawing.
+  - `dungeon.js`: dungeon floors generated from a seed: screen-sized rooms joined by doors, a treasure room,
+    a boss room; doors shut until a room's monsters are beaten. Drawn with Kenney's Tiny Dungeon tiles for now.
   - `wardrobe.js`: the dress-up screen's logic (class, hat, shirt, back, shoes, fur, primary, accent); looks saved per player slot.
   - `kit.js`: the scene kit: code-drawn places and props in the hamsters' style (house inside and out, wardrobe,
     dresser, mirror, rug, grass, path, trees, bushes, rocks, flowers, dungeon gate).
   - `areas.js`: places as data: the hamster house (from `art/sketches/`) and the meadow, generated from a seed.
-  - `paint.js`: code-drawn art for the dungeon room (room, props, chest, spikes, projectiles, placeholder humans).
-  - `actors.js`: live sprites redrawn each frame: hamsters via `hamster-rig.js`, humans via `paint.js`.
-  - `scenes/`: `boot` (load and bake), `area` (house and meadow, camera follows the party), `room` (the dungeon fight),
+  - `paint.js`: code-drawn small things (coins, arrows, magic orbs).
+  - `actors.js`: live sprites redrawn each frame: hamsters via `hamster-rig.js`.
+  - `scenes/`: `boot` (load and bake), `area` (house and meadow, camera follows the party), `room` (a dungeon room, its monsters and the map),
     `hud` (panels, wardrobe, title, banners), `party` (drawing the hamsters, shared).
 - `hamster-rig.js`: the hamster rig (body parts, fur, worn gear, dyes, weapons), shared by the game and `rig.html`.
 - `rig.html`: dress-up test bench for the rig: fur, outfits, primary/accent dyes, weapons, facings.
@@ -24,3 +26,10 @@ iPads with controllers, up to 4 players.
 - `art/sketches/`: drawings the game is built from.
 - `tools/extract_worn.py <facing> <sheet>`: cuts gear out of a dressed 4x4 sheet into `assets/gear/worn/`.
   Hand nudges go in `assets/gear/worn/adjust.json`, dye colour families in `assets/gear/worn/dyes.json`.
+- `tools/pad_tiles.py`: pads a packed tile sheet so scaled-up pixel tiles don't bleed into each other.
+
+## Credits
+
+- Dungeon tiles and placeholder monsters: [Tiny Dungeon](https://kenney.nl/assets/tiny-dungeon) by Kenney (CC0),
+  in `assets/tiny-dungeon/`. Each monster's art is one `tile` number in `ETYPES` (`src/config.js`), so drawn
+  art can replace it one monster at a time.

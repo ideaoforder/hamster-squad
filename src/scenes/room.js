@@ -1,29 +1,42 @@
-// The room: runs the Game (src/game.js) and turns its state into sprites every frame.
-// Static art was baked in boot; hamsters and humans are live textures (src/actors.js).
-import {OBST, SPIKES, CHEST, TORCHES, FONT, hex} from '../config.js';
-import {HumanSprite} from '../actors.js';
+// A dungeon room: runs the Game (src/game.js) and turns its state into sprites every frame.
+// The room itself is Tiny Dungeon tiles (src/dungeon.js), rebuilt whenever the party changes room
+// or the doors open. Monsters are tiles too, for now; hamsters are live textures (src/actors.js).
+import {FONT, hex} from '../config.js';
 import {drawParty, forgetUnseen} from './party.js';
-import {DOORS} from '../paint.js';
 import {showTouch} from '../input.js';
+import {TS, COLS, ROWS, TILE, LANE, roomTiles, etype} from '../dungeon.js';
 
-const TAU = Math.PI * 2;
+const TAU = Math.PI * 2, PX = TS / 16;   // tiles are 16 px art drawn at 3x
 
 export class Room extends Phaser.Scene {
   constructor() { super('room'); }
 
   create() {
-    const g = this.g = this.registry.get('game');
-    const A = this.registry.get('art');
-    const place = (a, x, y) => this.add.image(x, y, a.key).setOrigin(a.ox, a.oy).setScale(1 / a.res);
-    this.bg = place(A['room-closed'], 0, 0).setDepth(-10);
-    this.torches = TORCHES.map(([x, y]) => ({glow: place(A.glow, x, y).setDepth(-5).setAlpha(.22), flame: place(A.flame, x, y).setDepth(y + 1)}));
-    for (const o of OBST) place(A['prop-' + o.k + '-' + o.r], o.x, o.y).setDepth(o.y);
-    this.chestGlow = place(A.glow, CHEST.x, CHEST.y - 20).setScale(60 / 180 / A.glow.res).setTint(0xffdc5a).setAlpha(0).setDepth(CHEST.y - 1);
-    this.chest = place(A['chest-closed'], CHEST.x, CHEST.y).setDepth(CHEST.y);
-    this.spikes = SPIKES.map(s => place(A['spikes-down'], s.x, s.y).setDepth(-4));
+    this.g = this.registry.get('game');
+    this.cameras.main.setBackgroundColor('#2b1d16');
+    this.tiles = this.add.container(0, 0).setDepth(-10);   // floor and walls
+    this.things = [];                                       // props, depth-sorted with everyone else
+    this.built = null;
+    this.chest = this.add.image(0, 0, 'td', TILE.chest).setOrigin(.5, 1).setScale(PX).setVisible(false);
     this.under = this.add.graphics().setDepth(-3);
     this.over = this.add.graphics().setDepth(9000);
     this.views = new Map();   // game object -> sprite(s)
+  }
+
+  // Lay out the room's tiles. Only redone when the room or its doors change.
+  build(room) {
+    const sig = this.g.roomSeq + ':' + room.cleared;
+    if (this.built === sig) return;
+    const fresh = this.built === null || !this.built.startsWith(this.g.roomSeq + ':');
+    this.built = sig;
+    this.tiles.removeAll(true); for (const t of this.things) t.destroy(); this.things = [];
+    const {under, over} = roomTiles(room, room.cleared), tile = (c, r, f) => this.add.image(c * TS, r * TS, 'td', f).setOrigin(0).setScale(PX);
+    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+      this.tiles.add(tile(c, r, under[r][c]));
+      if (over[r][c] >= 0) this.tiles.add(tile(c, r, over[r][c]));
+    }
+    for (const p of room.props) this.things.push(tile(p.c, p.r, p.tile).setDepth((p.r + 1) * TS - 6));
+    if (fresh) this.cameras.main.fadeIn(220, 20, 12, 10);
   }
 
   // A sprite for a game object, made the first time it is seen.
@@ -37,20 +50,31 @@ export class Room extends Phaser.Scene {
     if (g.shakeReq) { this.cameras.main.shake(200, g.shakeReq * .0018); g.shakeReq = 0; }
     for (const v of this.views.values()) v.seen = false;
 
-    // room state
-    this.bg.setTexture(g.state === 'cleared' ? A['room-open'].key : A['room-closed'].key);
-    this.chest.setTexture(g.chestOpen ? A['chest-open'].key : A['chest-closed'].key);
-    this.chestGlow.setAlpha(g.chestOpen ? .55 : 0);
-    this.torches.forEach((t, i) => { const fl = Math.sin(g.time * 14 + i * 2); t.flame.setScale((1 + fl * .08) / A.flame.res, (1 + fl * .14) / A.flame.res); t.glow.setScale((1 + Math.sin(g.time * 9 + i) * .06) / A.glow.res); });
-    SPIKES.forEach((s, i) => this.spikes[i].setTexture(A['spikes-' + g.spikeState(s)].key));
+    const room = g.room;
+    this.build(room);
+    const ch = room.chest;
+    this.chest.setVisible(!!(ch && room.chestShown));
+    if (ch && room.chestShown) this.chest.setPosition(ch.x, ch.y).setDepth(ch.y).setFrame(ch.open ? TILE.chestOpen : TILE.chest);
 
-    // hamsters
     drawParty(this, g, this.views);
-    // humans
-    for (const e of g.enemies) { const v = this.view(e, () => ({hum: new HumanSprite(this)})); v.hum.update(e); v.hum.image.setPosition(e.x, e.y).setDepth(e.y); }
+    // monsters
+    for (const e of g.enemies) {
+      const T = etype(e.type), v = this.view(e, () => ({img: this.add.image(0, 0, 'td', T.tile).setOrigin(.5, 1).setScale(T.scale)}));
+      const hop = T.ai === 'chase' || T.ai === 'melee' ? Math.abs(Math.sin(e.walk)) * 3 : 0;
+      const wob = e.windup > 0 ? Math.sin(g.time * 60) * 2 : 0;
+      const sq = T.ai === 'hop' && e.hopT <= 0 ? 1 + Math.max(0, .15 - e.rest) * 1.2 : 1;   // a slime squashes before it jumps
+      v.img.setPosition(e.x + wob, e.y - e.lift - hop).setDepth(e.y).setFlipX(e.face * T.faces < 0)
+        .setScale(T.scale * (2 - sq), T.scale * sq)
+        .setAlpha(e.spawn > 0 ? Math.max(0, 1 - e.spawn / .5) : T.ai === 'drift' ? .75 : 1);
+      if (e.flash > 0) v.img.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL); else v.img.clearTint().setTintMode(Phaser.TintModes.MULTIPLY);
+    }
     // projectiles and coins
-    for (const q of g.projs) { const v = this.view(q, () => ({img: this.add.image(0, 0, A[q.kind].key).setScale(1 / A[q.kind].res)}));
-      v.img.setPosition(q.x, q.y).setRotation(q.kind === 'orb' ? 0 : Math.atan2(q.vy, q.vx)).setDepth(q.y + 30); }
+    for (const q of g.projs) {
+      const art = A[q.kind === 'bolt' ? 'orb' : q.kind];
+      const v = this.view(q, () => ({img: this.add.image(0, 0, art.key).setScale(1 / art.res)}));
+      if (q.kind === 'bolt') v.img.setTint(0x7dff8f);
+      v.img.setPosition(q.x, q.y).setRotation(q.kind === 'orb' || q.kind === 'bolt' ? 0 : Math.atan2(q.vy, q.vx)).setDepth(q.y + 30);
+    }
     for (const c of g.drops) { const v = this.view(c, () => ({img: this.add.image(0, 0, A.coin.key).setScale(1 / A.coin.res)}));
       v.img.setPosition(c.x, c.y - 6 - Math.abs(Math.sin(g.time * 6 + c.x)) * 3).setDepth(c.y); }
     // floating numbers
@@ -60,16 +84,19 @@ export class Room extends Phaser.Scene {
     this.drawUnder(g); this.drawOver(g);
   }
 
-  // Floor-level marks: enemy telegraphs, revive rings, open-door arrows.
+  // Floor-level marks: shadows, attack warnings, revive rings, the way home, open-door arrows.
   drawUnder(g) {
-    const u = this.under; u.clear();
+    const u = this.under, room = g.room; u.clear();
+    for (const e of g.enemies) { const T = etype(e.type); if (e.spawn > 0) continue;
+      u.fillStyle(0x000000, .28); u.fillEllipse(e.x, e.y - 2, T.r * 2.2 * (1 - Math.min(.4, e.lift / 80)), T.r * .8); }
     for (const e of g.enemies) {
-      if (e.windup <= 0) continue; const t = 1 - e.windup / e.windMax;
-      if (e.type === 'archer') {   // dashed aim line
+      if (e.windup <= 0) continue; const t = 1 - e.windup / e.windMax, T = etype(e.type);
+      if (T.ai === 'ranged' || T.ai === 'dash') {   // dashed aim line
+        const y0 = T.ai === 'dash' ? e.y - 8 : g.bodyY(e), len = T.ai === 'dash' ? 150 : 400;
         u.lineStyle(2, 0xff5050, .2 + .5 * t);
-        for (let s = 0; s < 400; s += 12) { u.beginPath(); u.moveTo(e.x + e.aimX * s, e.y - 30 + e.aimY * s); u.lineTo(e.x + e.aimX * (s + 6), e.y - 30 + e.aimY * (s + 6)); u.strokePath(); }
+        for (let s = 0; s < len; s += 12) { u.beginPath(); u.moveTo(e.x + e.aimX * s, y0 + e.aimY * s); u.lineTo(e.x + e.aimX * (s + 6), y0 + e.aimY * (s + 6)); u.strokePath(); }
       } else {
-        const brute = e.type === 'brute', R = brute ? 70 : 30, off = brute ? 42 : 28, x = e.x + e.aimX * off, y = e.y + e.aimY * off;
+        const brute = T.ai === 'brute', R = brute ? 74 : 30, off = brute ? 44 : 28, x = e.x + e.aimX * off, y = e.y + e.aimY * off;
         u.fillStyle(0xff3c3c, .12 + .3 * t); u.fillCircle(x, y, R);
         u.lineStyle(2, 0xff5a5a, .4 + .5 * t); u.strokeCircle(x, y, R * t);
       }
@@ -78,10 +105,19 @@ export class Room extends Phaser.Scene {
       u.lineStyle(4, 0xffffff, .25); u.strokeCircle(p.x, p.y - 16, 30);
       if (p.revive > 0) { u.lineStyle(4, 0x9effa0, 1); u.beginPath(); u.arc(p.x, p.y - 16, 30, -Math.PI / 2, -Math.PI / 2 + TAU * p.revive / 1.5); u.strokePath(); }
     }
-    if (g.state === 'cleared') {
-      const a = .6 + Math.sin(g.time * 6) * .4; u.fillStyle(0xffc846, a);
-      for (const [x, y, w, h, dir] of DOORS) { const cx = x + w / 2, cy = y + h / 2, d = {up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0]}[dir];
-        u.fillTriangle(cx + d[0] * 10, cy + d[1] * 10, cx - d[1] * 9 - d[0] * 6, cy + d[0] * 9 - d[1] * 6, cx + d[1] * 9 - d[0] * 6, cy - d[0] * 9 - d[1] * 6); }
+    if (g.portal) {   // the way home: a swirl of gold on the floor
+      const {x, y} = g.portal, a = g.time * 3;
+      u.fillStyle(0xffd23f, .18 + Math.sin(g.time * 5) * .06); u.fillEllipse(x, y, 96, 48);
+      u.lineStyle(4, 0xffd23f, .9); for (let k = 0; k < 3; k++) { u.beginPath(); u.arc(x, y, 34 - k * 9, a + k, a + k + 2.2); u.strokePath(); }
+    }
+    if (room.cleared && room.kind !== 'start') {   // nudge: the doors are open
+      const a = .35 + Math.sin(g.time * 6) * .3; u.fillStyle(0xffc846, a);
+      const arrow = (cx, cy, dx, dy) => u.fillTriangle(cx + dx * 10, cy + dy * 10, cx - dy * 9 - dx * 6, cy + dx * 9 - dy * 6, cx + dy * 9 - dx * 6, cy - dx * 9 - dy * 6);
+      const [ux0, ux1] = LANE.up, [ly0, ly1] = LANE.left, mx = (ux0 + ux1) / 2, my = (ly0 + ly1) / 2;
+      for (const d of Object.keys(room.doors)) {
+        if (d === 'up') arrow(mx, TS * 2 + 16, 0, -1); if (d === 'down') arrow(mx, TS * 10 - 16, 0, 1);
+        if (d === 'left') arrow(TS + 16, my, -1, 0); if (d === 'right') arrow(TS * 19 - 16, my, 1, 0);
+      }
     }
   }
 
@@ -93,7 +129,7 @@ export class Room extends Phaser.Scene {
       if (p.ram > 0) { o.fillStyle(0xffb450, .25); for (let k = 1; k < 4; k++) o.fillCircle(p.x - p.rdx * k * 16, p.y - 20 - p.rdy * k * 16, 16 - k * 3); }
     }
     for (const e of g.enemies) if (e.hp < e.maxHp && e.spawn <= 0) {
-      const brute = e.type === 'brute', w = brute ? 44 : 28, y = e.y - (brute ? 140 : 84);
+      const T = etype(e.type), w = T.boss ? 80 : 28, y = e.y - e.lift - T.scale * 16 - 8;
       o.fillStyle(0x000000, .6); o.fillRoundedRect(e.x - w / 2, y, w, 5, 2);
       o.fillStyle(0xff5a5a, 1); o.fillRoundedRect(e.x - w / 2, y, Math.max(1, w * Math.max(0, e.hp / e.maxHp)), 5, 2);
     }

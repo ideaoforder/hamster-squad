@@ -1,8 +1,6 @@
-// A sprite whose picture is redrawn every frame by plain canvas code: hamsters (hamster-rig.js) and
-// the placeholder humans (paint.js). One canvas texture per actor, drawn at RES for crisp edges and
-// shown at 1/RES, with the actor's feet at the image origin.
+// A sprite whose picture is redrawn every frame by plain canvas code: hamsters (hamster-rig.js).
+// One canvas texture per actor, drawn at RES for crisp edges and shown at 1/RES, with the actor's feet at the image origin.
 import {RES, HS} from './config.js';
-import {paintHuman} from './paint.js';
 
 let serial = 0;
 export class LiveSprite {
@@ -31,10 +29,4 @@ export class HamsterSprite extends LiveSprite {
     this.scale = scale;
   }
   update(state, t) { this.draw(ctx => window.HamsterRig.draw(ctx, 0, 0, this.scale, state, t)); }
-}
-
-// A human enemy (placeholder art).
-export class HumanSprite extends LiveSprite {
-  constructor(scene) { super(scene, 180, 200, 90, 178); }
-  update(e) { this.draw(ctx => paintHuman(ctx, e)); }
 }
