@@ -2,12 +2,13 @@ import {W, H} from './config.js';
 import {Boot} from './scenes/boot.js';
 import {Room} from './scenes/room.js';
 import {Hud} from './scenes/hud.js';
+import {Area} from './scenes/area.js';
 
 window.__game = new Phaser.Game({
   type: Phaser.AUTO, parent: 'game', width: W, height: H, backgroundColor: '#15111c',
   resolution: Math.min(2, window.devicePixelRatio || 1),
   scale: {mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH},
-  scene: [Boot, Room, Hud],
+  scene: [Boot, Area, Room, Hud],
 });
 
 // A mistake in one frame must never stop the whole game: an error thrown inside a frame would end the browser's

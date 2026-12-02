@@ -1,8 +1,8 @@
 // The room: runs the Game (src/game.js) and turns its state into sprites every frame.
 // Static art was baked in boot; hamsters and humans are live textures (src/actors.js).
-import {W, FL, FR, FT, FB, OBST, SPIKES, CHEST, TORCHES, PCOL, FONT, hex} from '../config.js';
-import {Game} from '../game.js';
-import {HamsterSprite, HumanSprite} from '../actors.js';
+import {OBST, SPIKES, CHEST, TORCHES, FONT, hex} from '../config.js';
+import {HumanSprite} from '../actors.js';
+import {drawParty, forgetUnseen} from './party.js';
 import {DOORS} from '../paint.js';
 import {showTouch} from '../input.js';
 
@@ -12,8 +12,7 @@ export class Room extends Phaser.Scene {
   constructor() { super('room'); }
 
   create() {
-    const g = this.g = new Game();
-    this.registry.set('game', g);
+    const g = this.g = this.registry.get('game');
     const A = this.registry.get('art');
     const place = (a, x, y) => this.add.image(x, y, a.key).setOrigin(a.ox, a.oy).setScale(1 / a.res);
     this.bg = place(A['room-closed'], 0, 0).setDepth(-10);
@@ -33,6 +32,7 @@ export class Room extends Phaser.Scene {
   update(time, delta) {
     const g = this.g, dt = Math.min(.033, delta / 1000), A = this.registry.get('art');
     g.update(dt);
+    if (g.area !== 'dungeon') { this.scene.start('area'); return; }
     showTouch(g.players.some(p => p.dev === 'touch'), g.players.length > 0);
     if (g.shakeReq) { this.cameras.main.shake(200, g.shakeReq * .0018); g.shakeReq = 0; }
     for (const v of this.views.values()) v.seen = false;
@@ -45,13 +45,7 @@ export class Room extends Phaser.Scene {
     SPIKES.forEach((s, i) => this.spikes[i].setTexture(A['spikes-' + g.spikeState(s)].key));
 
     // hamsters
-    for (const p of g.players) {
-      const v = this.view(p, () => ({ham: new HamsterSprite(this), tag: this.add.text(0, 0, 'P' + (p.slot + 1), {fontFamily: 'system-ui, sans-serif', fontStyle: 'bold', fontSize: '12px', color: PCOL[p.slot], stroke: '#15111c', strokeThickness: 3}).setOrigin(.5, 1)}));
-      v.ham.update({facing: window.HamsterRig.facingFor(p.face), phase: p.walk, moving: p.moving || p.ram > 0, act: p.actName, actT: p.actT,
-        down: p.down, fur: p.fur, gear: p.gear, dye: p.dye}, g.time + p.slot);
-      v.ham.image.setPosition(p.x, p.y).setDepth(p.y).setAlpha(p.inv > 0 && !p.down && Math.floor(g.time * 16) % 2 === 0 ? .45 : 1);
-      v.tag.setText(p.down ? `P${p.slot + 1} help!` : `P${p.slot + 1}`).setPosition(p.x, p.y - (p.cls === 'sorcerer' ? 80 : 64)).setDepth(8000);
-    }
+    drawParty(this, g, this.views);
     // humans
     for (const e of g.enemies) { const v = this.view(e, () => ({hum: new HumanSprite(this)})); v.hum.update(e); v.hum.image.setPosition(e.x, e.y).setDepth(e.y); }
     // projectiles and coins
@@ -62,11 +56,7 @@ export class Room extends Phaser.Scene {
     // floating numbers
     for (const f of g.fx) if (f.t === 'text') { const v = this.view(f, () => ({txt: this.add.text(0, 0, f.s, {fontFamily: FONT, fontSize: '20px', color: f.col, stroke: '#1a1222', strokeThickness: 4}).setOrigin(.5).setDepth(9500)}));
       v.txt.setPosition(f.x, f.y).setAlpha(Math.min(1, f.life / f.max * 2)); }
-    // forget what the game no longer has
-    for (const [obj, v] of this.views) if (!v.seen) {
-      for (const part of Object.values(v)) if (part && part.destroy) part.destroy();
-      this.views.delete(obj);
-    }
+    forgetUnseen(this.views);
     this.drawUnder(g); this.drawOver(g);
   }
 

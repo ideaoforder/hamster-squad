@@ -1,6 +1,7 @@
 // Loads the hamster art (hamster-rig.js) and the title font, bakes the code-drawn art into textures,
 // then starts the room with the HUD on top.
 import {W, H, OBST} from '../config.js';
+import {Game} from '../game.js';
 import {bake, paintRoom, paintProp, paintChest, paintSpikes, paintGlow, paintFlame, paintCoin, paintArrow, paintOrb} from '../paint.js';
 
 export class Boot extends Phaser.Scene {
@@ -11,8 +12,9 @@ export class Boot extends Phaser.Scene {
     const font = document.fonts ? document.fonts.load('40px "Lilita One"').catch(() => {}) : Promise.resolve();
     Promise.all([window.HamsterRig.load(''), font]).then(() => {
       this.registry.set('art', this.bakeArt());
+      this.registry.set('game', new Game());   // one game for the whole session; scenes show parts of it
       msg.destroy();
-      this.scene.start('room');
+      this.scene.start('area');   // the hamster house, with the title over it
       this.scene.launch('hud');
     }, e => msg.setText('Could not load the hamster art: ' + e.message).setColor('#ff6b6b'));
   }

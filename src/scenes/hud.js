@@ -23,13 +23,14 @@ export class Hud extends Phaser.Scene {
         join: this.add.text(x + 14, y + 24, `P${i + 1} · press to join`, small(13, 'rgba(255,255,255,.45)', false))};
     });
     this.coinText = this.add.text(858, 18, '0', big(24, '#ffffff'));
+    this.moreHint = this.add.text(W - 10, H - 8, '', {...small(12, '#ffffff'), stroke: '#15111c', strokeThickness: 4}).setOrigin(1, 1);
     this.banner = this.add.text(W / 2, 140, '', big(40, '#ffd23f')).setOrigin(.5);
     this.again = this.add.text(W / 2, 182, '', big(22, '#ffffff')).setOrigin(.5);
     // title and game over
     this.shade = this.add.rectangle(0, 0, W, H, 0x0f0a16, .7).setOrigin(0);
     this.title = this.add.container(0, 0, [
       this.add.text(W / 2, 150, 'DUNGEON HAMSTERS', big(68, '#ffd23f')).setOrigin(.5),
-      this.add.text(W / 2, 190, 'hamsters vs humans · one-room prototype', big(22, '#e6dcf5')).setOrigin(.5),
+      this.add.text(W / 2, 190, 'hamsters vs humans', big(22, '#e6dcf5')).setOrigin(.5),
     ]);
     this.titleHams = ORDER.map((c, i) => {
       const h = new HamsterSprite(this, .36), x = 300 + i * 120; h.image.setPosition(x, 322);
@@ -45,8 +46,7 @@ export class Hud extends Phaser.Scene {
     // the wardrobe: one panel per player
     this.wardGfx = this.add.graphics();
     this.ward = this.add.container(0, 0, [this.wardGfx,
-      this.add.text(W / 2, 36, 'Wardrobe', big(40, '#ffd23f')).setOrigin(.5),
-      this.add.text(W / 2, 524, 'Up / down: pick   ·   Left / right: change   ·   Attack: ready   ·   More players can join now', small(13, '#d9d2e6')).setOrigin(.5)]);
+      this.add.text(W / 2, 524, 'Up / down: pick   ·   Left / right: change   ·   Attack: done', {...small(13, '#ffffff'), stroke: '#15111c', strokeThickness: 4}).setOrigin(.5)]);
     this.wardPanels = [0, 1, 2, 3].map(i => {
       const x = 14 + i * 236, y = 66, ham = new HamsterSprite(this, .42);
       ham.image.setPosition(x + 112, y + 168);
@@ -65,22 +65,23 @@ export class Hud extends Phaser.Scene {
         .concat(['Controllers: stick or D-pad move · A attack · B special · L/R swap class']).join('\n'), {...small(15, '#e6dcf5'), align: 'center', lineSpacing: 8}).setOrigin(.5, 0),
       this.add.text(W / 2, 380, isTouch ? 'Tap II to keep playing' : 'Press Start (or Esc) to keep playing', big(24, '#ffffff')).setOrigin(.5)]).setDepth(100);
     this.overText = this.add.text(W / 2, 250, 'All hamsters down!', big(52, '#ff6b6b')).setOrigin(.5);
-    this.overAgain = this.add.text(W / 2, 300, 'Press attack to try again', big(24, '#ffffff')).setOrigin(.5);
+    this.overAgain = this.add.text(W / 2, 300, 'Press attack to wake up at home', big(24, '#ffffff')).setOrigin(.5);
   }
 
   update() {
     const g = this.registry.get('game'); if (!g) return;
     const o = this.gfx; o.clear();
     const R = window.HamsterRig;
-    const dress = g.state === 'dress', title = g.state === 'title', over = g.state === 'over';
+    const dressing = g.players.filter(p => p.menu.open), dress = dressing.length > 0, title = g.state === 'title', over = g.state === 'over';
     this.drawWardrobe(g, dress);
     this.pauseBox.setVisible(g.paused);
     // player panels
     this.slots.forEach((s, i) => {
-      if (dress || title) { s.join.setVisible(false); s.name.setVisible(false); s.sp.setVisible(false); s.portrait.image.setVisible(false); return; }
+      // empty slots only show before anyone joins; then a small hint in the corner says more can join
+      if (title || !g.players[i] || g.players[i].menu.open) { s.join.setVisible(false); s.name.setVisible(false); s.sp.setVisible(false); s.portrait.image.setVisible(false); return; }
       const p = g.players[i], {x, y} = s;
       o.fillStyle(0x0f0a16, .72); o.fillRoundedRect(x, y, 190, 52, 10);
-      if (!p) { o.lineStyle(2, 0xffffff, .18); o.strokeRoundedRect(x, y, 190, 52, 10); }
+      if (!p) { o.lineStyle(2, 0xffffff, .18); o.strokeRoundedRect(x, y, 190, 52, 10); }   // (only drawn when nobody has joined yet)
       else { o.lineStyle(2, hex(PCOL[i]), 1); o.strokeRoundedRect(x, y, 190, 52, 10); }
       s.join.setVisible(!p); s.name.setVisible(!!p); s.sp.setVisible(!!p); s.portrait.image.setVisible(!!p);
       if (!p) return;
@@ -94,17 +95,18 @@ export class Hud extends Phaser.Scene {
       if (frac > 0) { o.fillStyle(ready ? hex(C.color) : 0x6a6275, 1); o.fillRoundedRect(x + 54, y + 36, Math.max(8, 128 * frac), 9, 4); }
       s.sp.setText(ready ? C.special + ' ready' : C.special).setColor(ready ? '#ffffff' : '#b9b2c4');
     });
+    this.moreHint.setText(!title && g.players.length < 4 ? `P${g.players.length + 1}: press any button to join` : '');
     // coins
-    this.coinText.setVisible(!dress && !title);
-    if (!dress && !title) {
+    this.coinText.setVisible(!title);
+    if (!title) {
       o.fillStyle(0x0f0a16, .72); o.fillRoundedRect(812, 6, 140, 52, 10);
       o.fillStyle(0xf2b81f, 1); o.fillCircle(838, 32, 11); o.fillStyle(0xffd95a, 1); o.fillCircle(838, 32, 7);
       this.coinText.setText(String(g.coins));
     }
     // banners and screens
     this.banner.setText(g.banner.t > 0 ? g.banner.text : '').setAlpha(Math.min(1, Math.max(0, g.banner.t * 2)));
-    this.again.setText(g.state === 'cleared' && g.endT > 1.2 ? 'Press attack to play again' : '');
-    this.shade.setVisible(title || over || dress).setFillStyle(0x0f0a16, title || dress ? .78 : .6);
+    this.again.setText(g.state === 'cleared' && g.endT > 1.2 ? 'Walk out the bottom door to head home' : '');
+    this.shade.setVisible(title || over).setFillStyle(0x0f0a16, title ? .7 : .6);
     this.title.setVisible(title);
     if (title) {
       this.titleHams.forEach((h, i) => h.update({facing: 'front', phase: g.time * 9 + i, moving: true, fur: LOOKS[i].fur, gear: R.outfit(ORDER[i])}, g.time + i));
@@ -117,26 +119,25 @@ export class Hud extends Phaser.Scene {
     this.ward.setVisible(on); const o = this.wardGfx; o.clear(); if (!on) return;
     const R = window.HamsterRig, facings = ['front', 'side', 'back', 'left'];
     this.wardPanels.forEach((w, i) => {
-      const p = g.players[i], {x, y} = w;
-      o.fillStyle(0x221b2c, .95); o.fillRoundedRect(x, y, 224, 440, 14);
-      o.lineStyle(3, p ? hex(PCOL[i]) : 0xffffff, p ? 1 : .15); o.strokeRoundedRect(x, y, 224, 440, 14);
-      w.join.setVisible(!p); w.ham.image.setVisible(!!p);
+      const q = g.players[i], p = q && q.menu.open ? q : null, {x, y} = w;
+      w.join.setVisible(false); w.ham.image.setVisible(!!p);
       for (const r of w.rows) { r.label.setVisible(!!p); r.value.setVisible(!!p); }
       if (!p) return;
+      o.fillStyle(0x221b2c, .96); o.fillRoundedRect(x, y, 224, 440, 14);
+      o.lineStyle(3, hex(PCOL[i]), 1); o.strokeRoundedRect(x, y, 224, 440, 14);
       const m = p.menu, turn = Math.floor(g.time / 1.6 + i * .5) % 4;
       o.fillStyle(0x2d2638, 1); o.fillRoundedRect(x + 10, y + 10, 204, 172, 10);
       w.ham.update({facing: facings[turn], phase: 0, moving: false, act: (g.time + i) % 3.2 < .3 ? 'attack' : null, actT: (g.time + i) % 3.2,
         fur: p.fur, gear: p.gear, dye: p.dye}, g.time + i);
       ROWS.forEach((r, k) => {
         const row = w.rows[k], ry = y + 188 + k * 26, sel = k === m.row;
-        if (sel && !m.ready) { o.fillStyle(hex(PCOL[i]), .25); o.fillRoundedRect(x + 6, ry, 212, 24, 6); }
+        if (sel) { o.fillStyle(hex(PCOL[i]), .25); o.fillRoundedRect(x + 6, ry, 212, 24, 6); }
         let label = valueLabel(p, r), sw = swatch(p, r);
         if (r === 'ready') {
-          if (m.ready) { o.fillStyle(0x5ee06a, .9); o.fillRoundedRect(x + 6, ry, 212, 24, 6); }
-          row.value.setText(label).setColor(m.ready ? '#15111c' : '#ffd23f').setOrigin(.5, 0).setX(x + 112).setFontSize(m.ready ? 16 : 12);
+          row.value.setText(label).setColor('#ffd23f').setOrigin(.5, 0).setX(x + 112).setFontSize(12);
           return;
         }
-        row.value.setText(sel && !m.ready ? '◀ ' + label + ' ▶' : label).setColor(sel ? '#ffffff' : '#e6dcf5');
+        row.value.setText(sel ? '◀ ' + label + ' ▶' : label).setColor(sel ? '#ffffff' : '#e6dcf5');
         if (sw) { const sx = x + 76; sw.forEach((c, j) => { o.fillStyle(hex(c), 1); o.fillCircle(sx + j * 12, ry + 12, 6); }); o.lineStyle(1, 0x000000, .4); sw.forEach((c, j) => o.strokeCircle(sx + j * 12, ry + 12, 6)); }
       });
     });

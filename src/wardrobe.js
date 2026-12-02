@@ -1,5 +1,5 @@
 // The wardrobe: each player dresses their hamster with their own controller or keys.
-// Up/down picks a row, left/right changes it, attack toggles ready, special un-readies.
+// Opened at the wardrobe. Up/down picks a row, left/right changes it, attack (or special) is done.
 // Plain logic; the HUD draws it. Looks are saved per player slot in localStorage.
 import {ORDER, CLASSES, LOOKS} from './config.js';
 import {read} from './input.js';
@@ -32,7 +32,7 @@ export function valueLabel(p, row) {
   if (R().SLOTS.includes(row)) return v ? cap(v) : 'None';
   if (row === 'fur') { const f = R().FUR_PRESETS.find(f => f[1] + f[2] === v); return f ? f[0] : 'Custom'; }
   if (row === 'primary' || row === 'accent') return v ? DYE_NAMES[v] || v : 'As drawn';
-  return p.menu.ready ? 'Ready!' : 'Press attack when ready';
+  return 'Press attack when done';
 }
 // The swatch to show beside a colour row, or null.
 export function swatch(p, row) {
@@ -68,7 +68,9 @@ export function saveLooks(players) {
 
 // ---------- input ----------
 // Moves held past a short delay repeat, so a stick held down scrolls through choices.
+// Returns the players who closed the wardrobe this step.
 export function stepWardrobe(players, dt) {
+  const closed = [];
   for (const p of players) {
     const m = p.menu, i = read(p.dev) || {mx: 0, my: 0, atk: false, sp: false};
     const dx = Math.abs(i.mx) > .5 ? Math.sign(i.mx) : 0, dy = Math.abs(i.my) > .5 ? Math.sign(i.my) : 0;
@@ -77,11 +79,11 @@ export function stepWardrobe(players, dt) {
     let go = false;
     if (dir !== m.dir) { m.dir = dir; m.hold = 0; go = !!dir; }
     else if (dir) { m.hold += dt; if (m.hold > .35) { m.hold -= .12; go = true; } }
-    if (atk) { m.ready = !m.ready; m.row = m.ready ? ROWS.length - 1 : m.row; }
-    if (sp) m.ready = false;
-    if (m.ready || !go) continue;
+    if (atk || sp) { m.open = false; closed.push(p); continue; }
+    if (!go) continue;
     if (dy) m.row = (m.row + dy + ROWS.length) % ROWS.length;
     else if (dx) change(p, ROWS[m.row], dx);
   }
+  return closed;
 }
-export const newMenu = () => ({row: 0, ready: false, dir: '', hold: 0, atk: true, sp: true});
+export const newMenu = () => ({open: false, row: 0, ready: false, dir: '', hold: 0, atk: true, sp: true});
