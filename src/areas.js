@@ -11,26 +11,40 @@
 import {rng} from './kit.js';
 
 // ---------- the hamster house (art/sketches/house-inside.jpg) ----------
+// What each kind of furniture blocks: [width, depth] of its footprint behind its base, at full size.
+const FOOTPRINT = {wardrobe: [124, 36], dresser: [128, 30], mirror: [52, 22], lamp: [36, 16], bookshelf: [124, 30],
+  armchair: [86, 46], bed: [156, 200], trophyCase: [120, 30]};
 function house() {
-  const w = 960, h = 760, wall = 170, side = 34;
+  const w = 1280, h = 760, wall = 170, side = 34, s = .72, base = wall + 18;
+  // along the back wall, left to right: the library corner, then the drawing's mirror, drawers and wardrobe,
+  // then the art and trophy space, a lamp, and the bed under the window
+  const props = [
+    {kind: 'bookshelf', x: 110, y: base, v: 0}, {kind: 'bookshelf', x: 210, y: base, v: 1}, {kind: 'armchair', x: 165, y: wall + 150},
+    {kind: 'mirror', x: 320, y: base}, {kind: 'dresser', x: 430, y: base}, {kind: 'wardrobe', x: 590, y: base},
+    {kind: 'trophyCase', x: 848, y: base}, {kind: 'lamp', x: 1060, y: base},
+    {kind: 'bed', x: 1170, y: base + 170 * s},
+  ];
+  const solids = props.map(p => { const [fw, fd] = FOOTPRINT[p.kind]; return {x: p.x - fw * s / 2, y: p.y - fd * s, w: fw * s, h: fd * s}; });
   return {
-    id: 'house', w, h, bounds: {x0: side + 18, y0: wall + 14, x1: w - side - 18, y1: h - 24},
+    id: 'house', w, h, propScale: s, bounds: {x0: side + 18, y0: wall + 14, x1: w - side - 18, y1: h - 24},
     ground: [
       {paint: 'planks', x: 0, y: 0, w, h},
       {paint: 'backWall', x: 0, y: 0, w, h: wall},
       {paint: 'sideWall', x: 0, y: wall, w: side, h: h - wall},
       {paint: 'sideWall', x: w - side, y: wall, w: side, h: h - wall},
-      {paint: 'rug', x: 480, y: 470},
-      {paint: 'doorway', x: 480, y: h - 18},
-      {paint: 'wallWindow', x: 760, y: 70},
+      {paint: 'rug', x: 165, y: wall + 160, rx: 100, ry: 46, colours: ['#2bb3a8', '#f4f1ea', '#7fd6b4']},   // the reading rug
+      {paint: 'rug', x: 640, y: 500},
+      {paint: 'doorway', x: 640, y: h - 18},
+      {paint: 'wallWindow', x: 1170, y: 70},
+      // the art space: his drawings, framed
+      {paint: 'artFrame', x: 720, y: 62, img: 'sketch-hamster-design', fw: 64, fh: 88},
+      {paint: 'artFrame', x: 848, y: 40, img: 'sketch-house-inside', fw: 52, fh: 48, frame: '#a0623a'},
+      {paint: 'artFrame', x: 975, y: 60, img: 'sketch-house-outside', fw: 110, fh: 84},
     ],
-    // along the back wall, left to right, as drawn: the tall mirror, the drawers, the wardrobe
-    props: [{kind: 'mirror', x: 150, y: wall + 22}, {kind: 'dresser', x: 320, y: wall + 22}, {kind: 'wardrobe', x: 540, y: wall + 26},
-      {kind: 'lamp', x: 870, y: wall + 30}],
-    solids: [{x: 150, y: wall + 10, r: 30}, {x: 256, y: wall - 20, w: 128, h: 46}, {x: 480, y: wall - 20, w: 120, h: 50}, {x: 870, y: wall + 24, r: 18}],
-    exits: [{x: 390, y: h - 44, w: 180, h: 44, to: 'meadow', entry: 'house'}],
-    entries: {start: [480, 430], door: [480, h - 80]},
-    interact: [{kind: 'wardrobe', x: 540, y: wall + 40, r: 90, label: 'Wardrobe'}],
+    props, solids,
+    exits: [{x: 550, y: h - 44, w: 180, h: 44, to: 'meadow', entry: 'house'}],
+    entries: {start: [640, 430], door: [640, h - 80]},
+    interact: [{kind: 'wardrobe', x: 590, y: base + 20, r: 90, label: 'Wardrobe'}],
   };
 }
 

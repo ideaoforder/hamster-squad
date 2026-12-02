@@ -10,7 +10,8 @@ import {drawParty, forgetUnseen} from './party.js';
 // How to paint each kind of ground and prop. Props: [width, height, origin x, origin y, painter].
 const GROUND = {
   planks: (c, d) => K.paintPlanks(c, d.w, d.h), backWall: (c, d) => K.paintBackWall(c, d.w, d.h), sideWall: (c, d) => K.paintSideWall(c, d.w, d.h),
-  rug: c => K.paintRug(c), doorway: c => K.paintDoorway(c), wallWindow: c => K.paintWallWindow(c),
+  rug: (c, d) => K.paintRug(c, d.rx, d.ry, d.colours), doorway: c => K.paintDoorway(c), wallWindow: c => K.paintWallWindow(c),
+  artFrame: (c, d, scene) => K.paintArtFrame(c, scene.textures.exists(d.img) ? scene.textures.get(d.img).getSourceImage() : null, d.fw, d.fh, d.frame),
   grass: (c, d) => K.paintGrass(c, d.w, d.h, d.seed), path: (c, d) => K.paintPath(c, d.pts),
   flowers: (c, d) => d.list.forEach(([x, y, i]) => K.paintFlower(c, x, y, K.flowerColour(i))),
 };
@@ -18,6 +19,8 @@ const PROPS = {
   wardrobe: [150, 210, 75, 196, K.paintWardrobe], dresser: [160, 160, 80, 146, K.paintDresser], mirror: [80, 210, 40, 196, K.paintMirror],
   lamp: [70, 170, 35, 160, K.paintLamp], tree: [140, 180, 70, 166, K.paintTree], bush: [80, 66, 40, 54, K.paintBush], rock: [80, 66, 40, 54, K.paintRock],
   house: [440, 420, 220, 384, K.paintHouse], gate: [400, 220, 200, 186, K.paintDungeonGate],
+  bookshelf: [140, 210, 70, 196, K.paintBookshelf], armchair: [110, 110, 55, 96, K.paintArmchair], bed: [180, 250, 90, 236, K.paintBed],
+  trophyCase: [150, 170, 75, 158, K.paintTrophyCase],
 };
 const RES = 2;
 
@@ -36,13 +39,14 @@ export class Area extends Phaser.Scene {
     // the ground, painted once per area into one texture (at 1x for big outdoor areas)
     const gres = A.w * A.h > 1.2e6 ? 1 : RES;
     canvasTexture(this, 'ground-' + A.id, A.w, A.h, gres, ctx => {
-      for (const d of A.ground) { ctx.save(); if (d.x !== undefined) ctx.translate(d.x, d.y); GROUND[d.paint](ctx, d); ctx.restore(); }
+      for (const d of A.ground) { ctx.save(); if (d.x !== undefined) ctx.translate(d.x, d.y); GROUND[d.paint](ctx, d, this); ctx.restore(); }
     });
     this.add.image(0, 0, 'ground-' + A.id).setOrigin(0).setScale(1 / gres).setDepth(-10);
     // props, each kind and variant baked once, standing at their base so they sort with the hamsters
+    const ps = A.propScale || 1;   // an area can draw its furniture smaller (the house does)
     for (const p of A.props) {
-      const [w, h, ox, oy, paint] = PROPS[p.kind], key = 'prop-' + p.kind + '-' + (p.v || 0);
-      canvasTexture(this, key, w, h, RES, ctx => { ctx.translate(ox, oy); paint(ctx, p.v || 0); });
+      const [w, h, ox, oy, paint] = PROPS[p.kind], key = 'prop-' + p.kind + '-' + (p.v || 0) + '-' + ps;
+      canvasTexture(this, key, w * ps, h * ps, RES, ctx => { ctx.scale(ps, ps); ctx.translate(ox, oy); paint(ctx, p.v || 0); });
       this.add.image(p.x, p.y, key).setOrigin(ox / w, oy / h).setScale(1 / RES).setDepth(p.y);
     }
     this.prompts = A.interact.map(i => this.add.text(i.x, i.y - 210, 'Attack: ' + i.label, {fontFamily: FONT, fontSize: '18px', color: '#ffffff', stroke: '#1a1222', strokeThickness: 5}).setOrigin(.5).setDepth(9000).setVisible(false));

@@ -7,6 +7,9 @@ import {bake, paintRoom, paintProp, paintChest, paintSpikes, paintGlow, paintFla
 export class Boot extends Phaser.Scene {
   constructor() { super('boot'); }
 
+  // His drawings, for the frames in the hamster house's art space.
+  preload() { for (const n of ['hamster-design', 'house-inside', 'house-outside']) this.load.image('sketch-' + n, 'assets/sketches/' + n + '.jpg'); }
+
   create() {
     const msg = this.add.text(W / 2, H / 2, 'Loading hamsters…', {fontFamily: 'system-ui, sans-serif', fontSize: '18px', color: '#e6dcf5'}).setOrigin(.5);
     const font = document.fonts ? document.fonts.load('40px "Lilita One"').catch(() => {}) : Promise.resolve();

@@ -106,11 +106,11 @@ export function paintWallWindow(ctx) {
   shape(ctx, rr(ctx, -62, -56, 124, 10, 4), '#6e3f22');
 }
 // A round rug with a border, lying flat on the floor, centred at (0, 0).
-export function paintRug(ctx, rx = 150, ry = 80) {
-  shape(ctx, el(ctx, 0, 0, rx, ry), '#c0504d', 3);
-  shape(ctx, el(ctx, 0, 0, rx - 14, ry - 10), '#f2c94c', 2);
-  shape(ctx, el(ctx, 0, 0, rx - 26, ry - 18), '#e07a5f', 2);
-  for (let k = 0; k < 12; k++) { const a = k * TAU / 12; fillOnly(ctx, el(ctx, Math.cos(a) * (rx - 40), Math.sin(a) * (ry - 28), 6, 4), '#f2c94c'); }
+export function paintRug(ctx, rx = 150, ry = 80, c = ['#c0504d', '#f2c94c', '#e07a5f']) {
+  shape(ctx, el(ctx, 0, 0, rx, ry), c[0], 3);
+  shape(ctx, el(ctx, 0, 0, rx - 14, ry - 10), c[1], 2);
+  shape(ctx, el(ctx, 0, 0, rx - 26, ry - 18), c[2], 2);
+  for (let k = 0; k < 12; k++) { const a = k * TAU / 12; fillOnly(ctx, el(ctx, Math.cos(a) * (rx - 40), Math.sin(a) * (ry - 28), 6, 4), c[1]); }
 }
 // A floor lamp.
 export function paintLamp(ctx) {
@@ -124,6 +124,87 @@ export function paintDoorway(ctx) {
   ctx.fillStyle = g; ctx.fillRect(-60, -60, 120, 90);
   shape(ctx, rr(ctx, -46, -14, 92, 30, 6), '#7aa35a', 2.5);
   for (let x = -38; x <= 38; x += 8) line(ctx, [x, -8, x, 10], '#5f8a44', 2);
+}
+
+// An open bookshelf, full of books in many colours. v changes the books.
+export function paintBookshelf(ctx, v = 0) {
+  const w = 124, h = 190, x = -w / 2, y = -h, r = rng(11 + v * 7);
+  const spines = ['#c0504d', '#3f7ae0', '#f2c94c', '#4caf50', '#8a4fd6', '#e07a5f', '#2bb3a8', '#f4f1ea'];
+  shadow(ctx, 70, 12);
+  shape(ctx, rr(ctx, x, y, w, h, 5), '#8a5230', 3.5);
+  shape(ctx, rr(ctx, x + 9, y + 10, w - 18, h - 20, 3), '#5e3820', 2);            // the dark back
+  const shelves = 4, sh = (h - 20) / shelves;
+  for (let k = 0; k < shelves; k++) {
+    const sy = y + 10 + (k + 1) * sh;
+    let bx = x + 11;
+    while (bx < x + w - 22) {                                                     // a row of books, a few leaning or missing
+      const bw = 7 + r() * 7, bh = sh - 8 - r() * 12;
+      if (r() < .12) { bx += bw + 4; continue; }
+      if (r() < .1) {                                                             // a little plant or a stack
+        shape(ctx, rr(ctx, bx, sy - 14, 16, 12, 3), '#c0504d', 2); shape(ctx, el(ctx, bx + 8, sy - 20, 7, 6), '#5aa64b', 2); bx += 20; continue;
+      }
+      shape(ctx, rr(ctx, bx, sy - bh - 3, bw, bh, 2), spines[Math.floor(r() * spines.length)], 2);
+      line(ctx, [bx + 2, sy - bh + 3, bx + bw - 2, sy - bh + 3], 'rgba(255,255,255,.45)', 1.5);
+      bx += bw + 1;
+    }
+    shape(ctx, rr(ctx, x + 6, sy - 3, w - 12, 7, 2), '#a0623a', 2.5);                // the shelf
+  }
+}
+// A cosy armchair facing the room. Origin at its front feet.
+export function paintArmchair(ctx) {
+  shadow(ctx, 44, 12);
+  shape(ctx, rr(ctx, -40, -86, 80, 60, [26, 26, 8, 8]), '#3f7ae0', 3);              // back
+  shape(ctx, rr(ctx, -46, -46, 22, 44, 10), '#3568c4', 3); shape(ctx, rr(ctx, 24, -46, 22, 44, 10), '#3568c4', 3);   // arms
+  shape(ctx, rr(ctx, -26, -44, 52, 30, 8), '#4b88ea', 3);                           // seat cushion
+  shape(ctx, rr(ctx, -34, -14, 68, 14, 5), '#3568c4', 3);                           // front
+  for (const fx of [-30, 24]) shape(ctx, rr(ctx, fx, -2, 6, 6, 2), '#6e3f22', 2);
+  fillOnly(ctx, el(ctx, -14, -74, 12, 6), 'rgba(255,255,255,.25)');
+}
+// A cosy bed with its headboard against the wall and the quilt toward the room. Origin at the foot.
+export function paintBed(ctx) {
+  const w = 150, len = 170;
+  shadow(ctx, 84, 14);
+  shape(ctx, rr(ctx, -w / 2 - 6, -len - 50, w + 12, 70, [22, 22, 4, 4]), '#a0623a', 3.5);   // headboard
+  shape(ctx, rr(ctx, -w / 2, -len, w, len, 10), '#f4f1ea', 3);                               // mattress
+  shape(ctx, rr(ctx, -w / 2 + 14, -len + 10, w - 28, 36, 14), '#ffffff', 3);                 // pillow
+  fillOnly(ctx, el(ctx, 0, -len + 28, 28, 7), '#ece6da');
+  // the patchwork quilt
+  shape(ctx, rr(ctx, -w / 2 - 4, -len + 56, w + 8, len - 50, 10), '#e07a5f', 3);
+  const patches = ['#f2c94c', '#e86aa6', '#7fd6b4', '#b9a3f0', '#f08a24', '#8ecbf5'];
+  for (let row = 0; row < 4; row++) for (let col = 0; col < 5; col++) {
+    const pw = (w - 12) / 5, ph = (len - 74) / 4;
+    fillOnly(ctx, rr(ctx, -w / 2 + 6 + col * pw + 2, -len + 64 + row * ph + 2, pw - 4, ph - 4, 4), patches[(row * 2 + col) % patches.length]);
+  }
+  line(ctx, [-w / 2 - 4, -len + 64, w / 2 + 4, -len + 64], OUT, 2.5);                       // quilt's folded top
+  shape(ctx, rr(ctx, -w / 2 - 6, -12, w + 12, 18, 5), '#8a5230', 3);                         // footboard
+}
+// A glass trophy case with trophies on its shelves. Origin at the bottom centre.
+export function paintTrophyCase(ctx) {
+  const w = 120, h = 150, x = -w / 2, y = -h;
+  shadow(ctx, 68, 12);
+  shape(ctx, rr(ctx, x, y, w, h, 6), '#8a5230', 3.5);
+  const g = ctx.createLinearGradient(x, y, x + w, y + h); g.addColorStop(0, 'rgba(210,240,255,.9)'); g.addColorStop(1, 'rgba(170,210,235,.9)');
+  shape(ctx, rr(ctx, x + 10, y + 10, w - 20, h - 30, 4), g, 2.5);
+  for (const sy of [y + 62, y + 108]) shape(ctx, rr(ctx, x + 10, sy, w - 20, 6, 2), '#a0623a', 2);
+  // a gold cup, a star, a medal (more can go here as they are won)
+  const cup = (cx, cy, c) => { shape(ctx, () => { ctx.moveTo(cx - 12, cy - 30); ctx.lineTo(cx + 12, cy - 30); ctx.quadraticCurveTo(cx + 10, cy - 12, cx, cy - 10); ctx.quadraticCurveTo(cx - 10, cy - 12, cx - 12, cy - 30); }, c, 2.5);
+    shape(ctx, rr(ctx, cx - 3, cy - 11, 6, 6, 1), c, 2); shape(ctx, rr(ctx, cx - 9, cy - 5, 18, 5, 2), '#8a5230', 2);
+    ctx.beginPath(); ctx.arc(cx - 13, cy - 24, 5, Math.PI / 2, Math.PI * 1.5); ctx.arc(cx + 13, cy - 24, 5, -Math.PI / 2, Math.PI / 2); ctx.strokeStyle = OUT; ctx.lineWidth = 2.5; ctx.stroke(); };
+  cup(x + 36, y + 62, '#f2c94c'); cup(x + 84, y + 108, '#c9c4cf');
+  const star = (cx, cy, rad, c) => shape(ctx, () => { for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5, rr2 = k % 2 ? rad * .45 : rad; ctx.lineTo(cx + Math.cos(a) * rr2, cy + Math.sin(a) * rr2); } ctx.closePath(); }, c, 2.5);
+  star(x + 86, y + 42, 13, '#f2c94c'); shape(ctx, rr(ctx, x + 78, y + 54, 16, 8, 2), '#8a5230', 2);
+  line(ctx, [x + 30, y + 72, x + 36, y + 88, x + 42, y + 72], '#3f7ae0', 3); shape(ctx, el(ctx, x + 36, y + 96, 8, 8), '#d4a72c', 2.5);
+  line(ctx, [x + 16, y + 16, x + 30, y + 30], 'rgba(255,255,255,.8)', 3);                    // glass shine
+}
+// A picture frame on the wall, centred at (0, 0), showing img (a drawing) or a little painted scene.
+export function paintArtFrame(ctx, img, w = 120, h = 96, frame = '#d4a72c') {
+  shape(ctx, rr(ctx, -w / 2 - 10, -h / 2 - 10, w + 20, h + 20, 4), frame, 3);
+  shape(ctx, rr(ctx, -w / 2, -h / 2, w, h, 2), '#fbf7ee', 2);
+  if (img) {   // fit the drawing inside, keeping its shape
+    const s = Math.min((w - 8) / img.width, (h - 8) / img.height), dw = img.width * s, dh = img.height * s;
+    ctx.drawImage(img, -dw / 2, -dh / 2, dw, dh);
+  }
+  fillOnly(ctx, rr(ctx, -w / 2 - 10, h / 2 + 10, w + 20, 6, 2), 'rgba(0,0,0,.15)');
 }
 
 // =============== outside ===============
