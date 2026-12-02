@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>Hamster Heroes Prototype</title>
+<title>Hamster Squad</title>
 <style>
 /* VOICE: playful, chunky, kid-readable
    IDEA: a torchlit dungeon room seen from above, Zelda/Isaac style
@@ -34,8 +34,13 @@ canvas{display:block}
   <div class="tb" id="sp">SPECIAL</div>
   <div class="tb" id="sw">SWAP</div>
 </div>
+<script src="hamster-rig.js"></script>
 <script>
 {
+const HR=HamsterRig,HS=.18;   // rig scale: the hamster body is about 44 px wide in the room
+// Each player slot's look until there is a dress-up screen: fur, and optional primary/accent dyes.
+const LOOKS=[{fur:['#eda048','#fcecc4'],dye:{primary:null,accent:null}},{fur:['#9c9aa4','#f1efec'],dye:{primary:null,accent:null}},
+  {fur:['#c8703a','#f7dec2'],dye:{primary:null,accent:null}},{fur:['#3f3b3d','#f4f1ea'],dye:{primary:null,accent:null}}];
 const W=960,H=540,FL=56,FR=904,FT=96,FB=494;
 const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 function resize(){const s=Math.min(innerWidth/W,innerHeight/H),d=devicePixelRatio||1;cv.width=Math.round(W*s*d);cv.height=Math.round(H*s*d);cv.style.width=W*s+'px';cv.style.height=H*s+'px';ctx.setTransform(s*d,0,0,s*d,0,0);}
@@ -55,7 +60,7 @@ const CLASSES={
 };
 const ORDER=['knight','sorcerer','archer','barbarian'];
 const PCOL=['#ff5a5a','#4aa3ff','#ffd23f','#5ee06a'];
-const ETYPES={bandit:{hp:4,speed:95,r:15,mass:1},archer:{hp:3,speed:75,r:14,mass:1},brute:{hp:16,speed:58,r:26,mass:3}};
+const ETYPES={bandit:{hp:4,speed:95,r:19,mass:1},archer:{hp:3,speed:75,r:18,mass:1},brute:{hp:16,speed:58,r:34,mass:3}};
 const WAVES=[[['bandit',3]],[['bandit',2],['archer',2]],[['brute',1],['bandit',2],['archer',1]]];
 const OBST=[{x:110,y:150,r:18,k:'barrel'},{x:150,y:136,r:18,k:'barrel'},{x:196,y:148,r:15,k:'crate'},{x:852,y:146,r:15,k:'crate'},{x:110,y:452,r:18,k:'barrel'},{x:852,y:452,r:18,k:'barrel'},{x:812,y:462,r:13,k:'pot'}];
 const SPIKES=[{x:310,y:180,off:0},{x:650,y:400,off:1.5},{x:310,y:404,off:.75},{x:650,y:186,off:2.25}];
@@ -106,7 +111,7 @@ const SPAWN_PTS=[[300,300],[350,250],[350,350],[250,300]];
 function joinPlayer(dev){
   if(players.length>=4)return;
   const taken=players.map(p=>p.cls),cls=ORDER.find(c=>!taken.includes(c)),C=CLASSES[cls],sp=SPAWN_PTS[players.length];
-  players.push({dev,cls,slot:players.length,x:sp[0],y:sp[1],r:13,hp:C.hp,maxHp:C.hp,face:0,atkT:0,spT:0,inv:1,down:false,revive:0,swing:0,swingMax:.15,spin:0,spinTick:0,ram:0,rdx:0,rdy:0,hitSet:null,walk:0,moving:false,prev:{atk:true,sp:true,swap:true},atkEdge:false});
+  players.push({dev,cls,slot:players.length,...JSON.parse(JSON.stringify(LOOKS[players.length])),actName:null,actT:0,x:sp[0],y:sp[1],r:16,hp:C.hp,maxHp:C.hp,face:0,atkT:0,spT:0,inv:1,down:false,revive:0,swing:0,swingMax:.15,spin:0,spinTick:0,ram:0,rdx:0,rdy:0,hitSet:null,walk:0,moving:false,prev:{atk:true,sp:true,swap:true},atkEdge:false});
   addFx({t:'poof',x:sp[0],y:sp[1],life:.4,max:.4});
   if(state==='title'){state='play';startWave(0,1.4);}
 }
@@ -147,9 +152,9 @@ function damageEnemy(e,dmg,sx,sy,kb){
   e.kx+=dx/d*kb/m;e.ky+=dy/d*kb/m;
   if(dmg>=(e.type==='brute'?5:2))e.windup=0;
   floatText(e.x,e.y-(e.type==='brute'?72:44),dmg,'#ffe066');
-  sparks(e.x,e.y-14,5,'#fff2a8');
+  sparks(e.x,e.y-22,5,'#fff2a8');
   if(e.hp<=0){
-    e.dead=true;sparks(e.x,e.y-14,16,'#ffb347');addFx({t:'poof',x:e.x,y:e.y,life:.45,max:.45});
+    e.dead=true;sparks(e.x,e.y-22,16,'#ffb347');addFx({t:'poof',x:e.x,y:e.y,life:.45,max:.45});
     const n=e.type==='brute'?6:1+Math.floor(Math.random()*2);
     for(let i=0;i<n;i++)drops.push({x:e.x,y:e.y,vx:rnd(-90,90),vy:rnd(-90,90),t:0});
     if(e.type==='brute')shake(6);
@@ -159,11 +164,12 @@ function hitCircle(x,y,R,dmg,kb){for(const e of enemies)if(Math.hypot(e.x-x,e.y-
 function meleeArc(p,R,arc,dmg,kb){for(const e of enemies){const dx=e.x-p.x,dy=e.y-p.y,d=Math.hypot(dx,dy);if(d<R+e.r&&(d<p.r+e.r+4||angDiff(Math.atan2(dy,dx),p.face)<arc/2))damageEnemy(e,dmg,p.x,p.y,kb);}}
 function hurtPlayer(p,dmg){
   if(p.inv>0||p.down||state!=='play')return;
-  p.hp-=dmg;p.inv=1;shake(3);floatText(p.x,p.y-36,'-'+dmg,'#ff6b6b');sparks(p.x,p.y-8,6,'#ff9b9b');
+  p.hp-=dmg;p.inv=1;p.actName='hurt';p.actT=0;shake(3);floatText(p.x,p.y-36,'-'+dmg,'#ff6b6b');sparks(p.x,p.y-8,6,'#ff9b9b');
   if(p.hp<=0){p.hp=0;p.down=true;p.spin=0;p.ram=0;
     if(players.every(q=>q.down)){state='over';endT=0;banner={text:'',t:0};}}
 }
 function attack(p){
+  p.actName='attack';p.actT=0;
   const a=p.face,cx=Math.cos(a),cy=Math.sin(a);
   if(p.cls==='knight'){p.swing=p.swingMax=.15;meleeArc(p,52,1.9,2,220);addFx({t:'swoosh',x:p.x,y:p.y-8,a,r:44,arc:1.9,life:.15,max:.15,col:'#ffffff'});}
   else if(p.cls==='barbarian'){p.swing=p.swingMax=.25;meleeArc(p,66,2.4,4,380);addFx({t:'swoosh',x:p.x,y:p.y-8,a,r:58,arc:2.4,life:.22,max:.22,col:'#ffb347'});shake(2);}
@@ -171,6 +177,7 @@ function attack(p){
   else shoot(p.x+cx*16,p.y-8+cy*16,a,600,1,'p','arrow',.9);
 }
 function special(p){
+  p.actName='attack';p.actT=0;
   const a=p.face;
   if(p.cls==='knight'){p.spin=.7;p.spinTick=0;}
   else if(p.cls==='sorcerer'){addFx({t:'ring',x:p.x,y:p.y,R:150,hit:new Set(),life:.5,max:.5});shake(4);}
@@ -185,6 +192,7 @@ function updatePlayer(p,dt){
   const spEdge=inp.sp&&!p.prev.sp,swEdge=inp.swap&&!p.prev.swap;
   p.prev={atk:inp.atk,sp:inp.sp,swap:inp.swap};
   p.atkT-=dt;p.spT-=dt;p.inv-=dt;p.swing-=dt;
+  if(p.actName){p.actT+=dt;if(p.actT>(p.actName==='attack'?.3:.45))p.actName=null;}
   if(p.down)return;
   if(swEdge)swapClass(p);
   let mx=inp.mx,my=inp.my;const m=Math.hypot(mx,my);if(m>1){mx/=m;my/=m;}
@@ -209,18 +217,18 @@ function updateEnemy(e,dt){
   const dx=tg.x-e.x,dy=tg.y-e.y,d=Math.hypot(dx,dy)||1;
   if(e.windup<=0)e.face=dx<0?-1:1;
   if(e.type==='archer'){
-    if(e.windup>0){e.windup-=dt;if(e.windup<=0){shoot(e.x,e.y-20,Math.atan2(e.aimY,e.aimX),270,1,'e','earrow',1.8);e.atkCd=2.2;}return;}
+    if(e.windup>0){e.windup-=dt;if(e.windup<=0){shoot(e.x,e.y-30,Math.atan2(e.aimY,e.aimX),270,1,'e','earrow',1.8);e.atkCd=2.2;}return;}
     const want=d>300?1:d<190?-1:0,sx=-dy/d,sy=dx/d;
     e.x+=(dx/d*want+sx*.6*e.strafe)*T.speed*dt;e.y+=(dy/d*want+sy*.6*e.strafe)*T.speed*dt;e.walk+=dt*9;
     if(Math.random()<dt*.4)e.strafe*=-1;
     if(e.atkCd<=0&&d<460){e.windup=e.windMax=.5;e.aimX=dx/d;e.aimY=(dy-0)/d;}
     return;
   }
-  const brute=e.type==='brute',reach=brute?60:32;
+  const brute=e.type==='brute',reach=brute?68:44;
   if(e.windup>0){
     e.windup-=dt;
     if(e.windup<=0){
-      const R=brute?62:26,off=brute?36:22,sx=e.x+e.aimX*off,sy=e.y+e.aimY*off;
+      const R=brute?70:30,off=brute?42:28,sx=e.x+e.aimX*off,sy=e.y+e.aimY*off;
       for(const p of players)if(Math.hypot(p.x-sx,p.y-sy)<R+p.r)hurtPlayer(p,brute?2:1);
       if(brute){shake(6);addFx({t:'shock',x:sx,y:sy,R,life:.3,max:.3});}
       else addFx({t:'swoosh',x:e.x,y:e.y-16,a:Math.atan2(e.aimY,e.aimX),r:30,arc:1.8,life:.15,max:.15,col:'#ffcf9e'});
@@ -281,7 +289,7 @@ function update(dt){
   for(const q of projs){
     q.x+=q.vx*dt;q.y+=q.vy*dt;q.life-=dt;
     if(q.x<FL||q.x>FR||q.y<FT-20||q.y>FB||OBST.some(o=>Math.hypot(o.x-q.x,o.y-16-q.y)<o.r)){q.life=0;sparks(q.x,q.y,4,'#ddd');continue;}
-    if(q.team==='p'){for(const e of enemies){if(e.dead||e.spawn>0)continue;if(Math.hypot(e.x-q.x,e.y-20-q.y)<e.r+q.r+6){damageEnemy(e,q.dmg,q.x-q.vx*.05,q.y-q.vy*.05,q.kind==='orb'?200:130);q.life=0;if(q.kind==='orb')sparks(q.x,q.y,8,'#c99bff');break;}}}
+    if(q.team==='p'){for(const e of enemies){if(e.dead||e.spawn>0)continue;if(Math.hypot(e.x-q.x,e.y-30-q.y)<e.r+q.r+6){damageEnemy(e,q.dmg,q.x-q.vx*.05,q.y-q.vy*.05,q.kind==='orb'?200:130);q.life=0;if(q.kind==='orb')sparks(q.x,q.y,8,'#c99bff');break;}}}
     else for(const p of players){if(!p.down&&Math.hypot(p.x-q.x,p.y-8-q.y)<p.r+q.r){hurtPlayer(p,q.dmg);q.life=0;break;}}
   }
   projs=projs.filter(q=>q.life>0);
@@ -314,57 +322,9 @@ function rrect(x,y,w,h,r,c){ctx.fillStyle=col(c);ctx.beginPath();ctx.roundRect(x
 function poly(pts,c){ctx.fillStyle=col(c);ctx.beginPath();ctx.moveTo(pts[0],pts[1]);for(let i=2;i<pts.length;i+=2)ctx.lineTo(pts[i],pts[i+1]);ctx.closePath();ctx.fill();}
 function shadow(x,y,rx){ctx.fillStyle='rgba(0,0,0,.32)';ctx.beginPath();ctx.ellipse(x,y,rx,rx*.36,0,0,TAU);ctx.fill();}
 
-function drawWeapon(cls,ang){
-  ctx.save();ctx.rotate(ang);
-  if(cls==='knight'){rrect(3,-2,7,4,1,'#6b4423');rrect(9,-6,3,12,1,'#d4a72c');rrect(12,-2,20,4,1.5,'#e3e9f0');poly([32,-2,37,0,32,2],'#e3e9f0');}
-  else if(cls==='barbarian'){rrect(0,-2,26,4,1,'#7a4a24');rrect(22,-10,13,20,3,'#9aa0aa');rrect(22,-10,4,20,2,'#c4c9d0');}
-  else if(cls==='sorcerer'){rrect(-4,-1.5,30,3,1,'#7a4a24');if(!FLASH){ctx.fillStyle='rgba(190,120,255,.35)';ctx.beginPath();ctx.arc(29,0,10,0,TAU);ctx.fill();}circ(29,0,5.5,'#c58bff');circ(27.5,-1.5,2,'#f4e8ff');}
-  else {ctx.strokeStyle=col('#8a5a2b');ctx.lineWidth=3;ctx.beginPath();ctx.arc(12,0,12,-1.25,1.25);ctx.stroke();ctx.strokeStyle=col('#eee');ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(12+12*Math.cos(-1.25),12*Math.sin(-1.25));ctx.lineTo(12+12*Math.cos(1.25),12*Math.sin(1.25));ctx.stroke();}
-  ctx.restore();
-}
-function weaponAngle(p){
-  if(p.cls==='sorcerer'||p.cls==='archer')return p.face;
-  if(p.swing>0){const arc=p.cls==='knight'?1.9:2.4,t=1-p.swing/p.swingMax;return p.face-arc/2+arc*t;}
-  if(p.spin>0)return time*22;
-  return p.face+.7;
-}
-function drawHamster(x,y,cls,o){
-  const C=CLASSES[cls],face=o.face||0,fx=Math.cos(face)>=-.05?1:-1,bob=o.moving?Math.abs(Math.sin(o.walk||0))*2.5:Math.sin(time*3)*.6;
-  const up=Math.sin(face)<-.35;
-  ctx.save();ctx.translate(x,y);if(o.scale)ctx.scale(o.scale,o.scale);
-  if(!o.noShadow)shadow(0,0,14);
-  ctx.translate(0,-12-bob);
-  if(o.down){ctx.rotate(1.3*fx);ctx.globalAlpha=.75;}
-  if(o.blink)ctx.globalAlpha=.45;
-  FLASH=!!o.flash;
-  // cape / back gear
-  if(cls==='knight')poly([-10,-4,10,-4,14,13,0,15,-14,13],'#b52a2a');
-  if(cls==='barbarian'){poly([-12,-3,12,-3,15,12,8,10,4,14,-2,10,-8,14,-15,11],'#8a5a30');}
-  if(cls==='archer')rrect(6*-fx,-12,6,16,2,'#7a4a24');
-  const wa=o.wang!==undefined?o.wang:face+.7;
-  if(up&&!o.noWeapon){ctx.save();ctx.translate(6*Math.cos(wa),-2);drawWeapon(cls,wa);ctx.restore();}
-  // body
-  ell(0,2,14.5,13,C.fur);
-  ell(0,6.5,8.5,6.5,'#f7e2bf');
-  circ(-9.5,-9,5,C.fur);circ(9.5,-9,5,C.fur);circ(-9.5,-9,2.6,'#f2a2a8');circ(9.5,-9,2.6,'#f2a2a8');
-  // face
-  if(!up){
-    const ex=fx*1.8;circ(-5+ex,-1.5,2.3,'#1c1416');circ(5+ex,-1.5,2.3,'#1c1416');
-    circ(-4.3+ex,-2.3,.8,'#fff');circ(5.7+ex,-2.3,.8,'#fff');
-    circ(ex,2.2,1.6,'#e07a8a');
-    if(!FLASH){ctx.fillStyle='rgba(255,120,120,.35)';ctx.beginPath();ctx.arc(-9.5+ex,3,2.6,0,TAU);ctx.arc(9.5+ex,3,2.6,0,TAU);ctx.fill();}
-  }
-  // head gear
-  if(cls==='knight'){ctx.fillStyle=col('#c9ced8');ctx.beginPath();ctx.ellipse(0,-6,12.5,7.5,0,Math.PI,TAU);ctx.fill();rrect(-12.5,-7,25,3,1,'#a9afba');poly([-1,-13,2,-21,4,-12],'#d23b3b');}
-  if(cls==='sorcerer'){ell(0,-8,16,4.5,'#6c37b3');poly([-11,-9,11,-9,6+fx*4,-36],'#8a4fd6');circ(6+fx*4,-36,2.5,'#ffd23f');rrect(-10,-12,20,3,1,'#ffd23f');}
-  if(cls==='archer'){ctx.fillStyle=col('#3f9a4a');ctx.beginPath();ctx.ellipse(0,-5,14,9,0,Math.PI,TAU);ctx.fill();poly([-6,-12,-fx*14,-20,-2,-13],'#357f3e');}
-  if(cls==='barbarian'){ctx.fillStyle=col('#8c939e');ctx.beginPath();ctx.ellipse(0,-6,12.5,7,0,Math.PI,TAU);ctx.fill();poly([-11,-8,-19,-20,-7,-11],'#f3ead6');poly([11,-8,19,-20,7,-11],'#f3ead6');}
-  if(!up&&!o.noWeapon){ctx.save();ctx.translate(6*Math.cos(wa),-2);drawWeapon(cls,wa);ctx.restore();}
-  FLASH=false;ctx.restore();
-}
 function drawHuman(e){
-  const brute=e.type==='brute',s=brute?1.7:1,f=e.face;
-  shadow(e.x,e.y,brute?24:14);
+  const brute=e.type==='brute',s=brute?2.4:1.45,f=e.face;
+  shadow(e.x,e.y,brute?34:20);
   ctx.save();ctx.translate(e.x,e.y);
   if(e.spawn>0)ctx.globalAlpha=clamp(1-e.spawn/.5,0,1);
   ctx.scale(f*s,s);
@@ -393,7 +353,7 @@ function drawHuman(e){
   circ(0,0,4,'#f0c08e');
   ctx.restore();
   FLASH=false;ctx.restore();
-  if(e.hp<e.maxHp&&e.spawn<=0){const w=brute?44:28,y=e.y-(brute?100:58);rrect(e.x-w/2,y,w,5,2,'rgba(0,0,0,.6)');rrect(e.x-w/2,y,w*Math.max(0,e.hp/e.maxHp),5,2,'#ff5a5a');}
+  if(e.hp<e.maxHp&&e.spawn<=0){const w=brute?44:28,y=e.y-(brute?140:84);rrect(e.x-w/2,y,w,5,2,'rgba(0,0,0,.6)');rrect(e.x-w/2,y,w*Math.max(0,e.hp/e.maxHp),5,2,'#ff5a5a');}
 }
 function drawProp(o){
   shadow(o.x,o.y,o.r);
@@ -452,7 +412,8 @@ function drawHUD(){
     if(!p){ctx.fillStyle='rgba(255,255,255,.45)';ctx.font='600 13px system-ui,sans-serif';ctx.fillText(`P${i+1} · press to join`,x+14,y+31);continue;}
     const C=CLASSES[p.cls];
     rrect(x+6,y+6,40,40,8,'rgba(255,255,255,.08)');
-    drawHamster(x+26,y+46,p.cls,{face:.3,scale:.95,noShadow:true,noWeapon:true,down:p.down});
+    ctx.save();ctx.beginPath();ctx.roundRect(x+6,y+6,40,40,8);ctx.clip();
+    HR.draw(ctx,x+26,y+50,.15,{facing:'front',fur:p.fur,gear:{...HR.outfit(p.cls),weapon:null},dye:p.dye,down:p.down},time);ctx.restore();
     ctx.fillStyle='#fff';ctx.font='700 13px system-ui,sans-serif';ctx.fillText(`P${i+1} ${C.name}`,x+54,y+18);
     for(let k=0;k<p.maxHp;k++)heart(x+58+k*12,y+25,k<p.hp);
     const frac=clamp(1-p.spT/C.spCd,0,1),ready=frac>=1;
@@ -476,8 +437,8 @@ function draw(){
   drawRoom();
   // telegraphs
   for(const e of enemies){if(e.windup<=0)continue;const t=1-e.windup/e.windMax;
-    if(e.type==='archer'){ctx.strokeStyle=`rgba(255,80,80,${.2+.5*t})`;ctx.lineWidth=2;ctx.setLineDash([6,6]);ctx.beginPath();ctx.moveTo(e.x,e.y-20);ctx.lineTo(e.x+e.aimX*400,e.y-20+e.aimY*400);ctx.stroke();ctx.setLineDash([]);}
-    else{const brute=e.type==='brute',R=brute?62:26,off=brute?36:22;ctx.fillStyle=`rgba(255,60,60,${.12+.3*t})`;ctx.beginPath();ctx.arc(e.x+e.aimX*off,e.y+e.aimY*off,R,0,TAU);ctx.fill();ctx.strokeStyle=`rgba(255,90,90,${.4+.5*t})`;ctx.lineWidth=2;ctx.beginPath();ctx.arc(e.x+e.aimX*off,e.y+e.aimY*off,R*t,0,TAU);ctx.stroke();}}
+    if(e.type==='archer'){ctx.strokeStyle=`rgba(255,80,80,${.2+.5*t})`;ctx.lineWidth=2;ctx.setLineDash([6,6]);ctx.beginPath();ctx.moveTo(e.x,e.y-30);ctx.lineTo(e.x+e.aimX*400,e.y-30+e.aimY*400);ctx.stroke();ctx.setLineDash([]);}
+    else{const brute=e.type==='brute',R=brute?70:30,off=brute?42:28;ctx.fillStyle=`rgba(255,60,60,${.12+.3*t})`;ctx.beginPath();ctx.arc(e.x+e.aimX*off,e.y+e.aimY*off,R,0,TAU);ctx.fill();ctx.strokeStyle=`rgba(255,90,90,${.4+.5*t})`;ctx.lineWidth=2;ctx.beginPath();ctx.arc(e.x+e.aimX*off,e.y+e.aimY*off,R*t,0,TAU);ctx.stroke();}}
   for(const c of drops){const b=Math.abs(Math.sin(time*6+c.x))*3;shadow(c.x,c.y,6);circ(c.x,c.y-6-b,6,'#f2b81f');circ(c.x,c.y-6-b,3.5,'#ffd95a');}
   // revive rings
   for(const p of players)if(p.down){ctx.strokeStyle='rgba(255,255,255,.25)';ctx.lineWidth=4;ctx.beginPath();ctx.arc(p.x,p.y-8,26,0,TAU);ctx.stroke();if(p.revive>0){ctx.strokeStyle='#9effa0';ctx.beginPath();ctx.arc(p.x,p.y-8,26,-Math.PI/2,-Math.PI/2+TAU*p.revive/1.5);ctx.stroke();}}
@@ -489,8 +450,10 @@ function draw(){
   for(const p of players)list.push({y:p.y,d:()=>{
     if(p.spin>0){ctx.strokeStyle='rgba(255,255,255,.55)';ctx.lineWidth=4;for(let k=0;k<3;k++){const a=time*22+k*TAU/3;ctx.beginPath();ctx.arc(p.x,p.y-8,52,a,a+1);ctx.stroke();}}
     if(p.ram>0){ctx.fillStyle='rgba(255,180,80,.25)';for(let k=1;k<4;k++){ctx.beginPath();ctx.arc(p.x-p.rdx*k*14,p.y-12-p.rdy*k*14,13-k*2,0,TAU);ctx.fill();}}
-    drawHamster(p.x,p.y,p.cls,{face:p.face,walk:p.walk,moving:p.moving||p.ram>0,down:p.down,blink:p.inv>0&&!p.down&&Math.floor(time*16)%2===0,wang:weaponAngle(p)});
-    ctx.font='700 11px system-ui,sans-serif';ctx.textAlign='center';ctx.fillStyle=PCOL[p.slot];ctx.fillText(p.down?`P${p.slot+1} help!`:`P${p.slot+1}`,p.x,p.y-(p.cls==='sorcerer'?60:44));ctx.textAlign='left';
+    if(p.inv>0&&!p.down&&Math.floor(time*16)%2===0)ctx.globalAlpha=.45;
+    HR.draw(ctx,p.x,p.y,HS,{facing:HR.facingFor(p.face),phase:p.walk,moving:p.moving||p.ram>0,act:p.actName,actT:p.actT,down:p.down,fur:p.fur,gear:HR.outfit(p.cls),dye:p.dye},time+p.slot);
+    ctx.globalAlpha=1;
+    ctx.font='700 11px system-ui,sans-serif';ctx.textAlign='center';ctx.fillStyle=PCOL[p.slot];ctx.fillText(p.down?`P${p.slot+1} help!`:`P${p.slot+1}`,p.x,p.y-(p.cls==='sorcerer'?78:62));ctx.textAlign='left';
   }});
   list.sort((a,b)=>a.y-b.y).forEach(o=>o.d());
   // projectiles
@@ -514,9 +477,9 @@ function draw(){
   if(state==='over'){ctx.fillStyle='rgba(15,10,22,.6)';ctx.fillRect(0,0,W,H);centerText('All hamsters down!',250,52,'#ff6b6b');if(endT>1.2)centerText('Press attack to try again',300,24,'#fff');}
   if(state==='title'){
     ctx.fillStyle='rgba(15,10,22,.7)';ctx.fillRect(0,0,W,H);
-    centerText('HAMSTER HEROES',150,68,'#ffd23f');
+    centerText('HAMSTER SQUAD',150,68,'#ffd23f');
     centerText('hamsters vs humans · one-room prototype',190,22,'#e6dcf5');
-    ORDER.forEach((c,i)=>{const x=300+i*120;drawHamster(x,300,c,{face:.4,walk:time*8+i,moving:true,scale:1.8,wang:.4+.7});ctx.font='700 14px system-ui,sans-serif';ctx.textAlign='center';ctx.fillStyle=CLASSES[c].color;ctx.fillText(CLASSES[c].name,x,356);ctx.fillStyle='#b9b2c4';ctx.font='600 11px system-ui,sans-serif';ctx.fillText(CLASSES[c].special,x,372);ctx.textAlign='left';});
+    ORDER.forEach((c,i)=>{const x=300+i*120;HR.draw(ctx,x,322,.36,{facing:'front',phase:time*9+i,moving:true,fur:LOOKS[i].fur,gear:HR.outfit(c)},time+i);ctx.font='700 14px system-ui,sans-serif';ctx.textAlign='center';ctx.fillStyle=CLASSES[c].color;ctx.fillText(CLASSES[c].name,x,356);ctx.fillStyle='#b9b2c4';ctx.font='600 11px system-ui,sans-serif';ctx.fillText(CLASSES[c].special,x,372);ctx.textAlign='left';});
     if(Math.floor(time*2)%2===0)centerText(isTouch?"Tap to join":"Press any key or controller button to join",412,26,'#fff');
     controlsHelp(452);
   }
@@ -524,7 +487,8 @@ function draw(){
 
 let last=performance.now();
 function frame(now){const dt=Math.min(.033,(now-last)/1000);last=now;time+=dt;update(dt);draw();requestAnimationFrame(frame);}
-requestAnimationFrame(frame);
+ctx.fillStyle='#15111c';ctx.fillRect(0,0,W,H);ctx.fillStyle='#e6dcf5';ctx.font='600 18px system-ui,sans-serif';ctx.textAlign='center';ctx.fillText('Loading hamsters…',W/2,H/2);ctx.textAlign='left';
+HR.load('').then(()=>{last=performance.now();requestAnimationFrame(frame);},e=>{ctx.fillStyle='#ff6b6b';ctx.textAlign='center';ctx.fillText('Could not load the hamster art: '+e.message,W/2,H/2+30);});
 }
 </script>
 </body>
