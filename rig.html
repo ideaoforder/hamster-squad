@@ -37,6 +37,9 @@ input[type=color]{width:44px;height:36px;border:0;background:none;padding:0;curs
 .slots label{display:grid;gap:4px;color:var(--dim);font-size:13px}
 select{min-height:44px;font:16px system-ui,sans-serif;border-radius:10px;border:0;background:#3a3047;color:var(--ink);padding:0 10px}
 .card[hidden],[hidden]{display:none}
+.dye>span{display:block;color:var(--dim);font-size:14px;margin-bottom:6px}
+.sw button.none{background:repeating-linear-gradient(45deg,#3a3047 0 6px,#2a2233 6px 12px);font:600 11px system-ui,sans-serif;color:var(--ink)}
+.sw input[type=color]{width:48px;height:48px;border-radius:50%;overflow:hidden}
 .note{color:var(--dim);font-size:14px;margin:12px 0 0}
 </style>
 </head>
@@ -64,6 +67,12 @@ select{min-height:44px;font:16px system-ui,sans-serif;border-radius:10px;border:
     <div class="slots" id="slots"></div>
     <h2 style="margin-top:16px">Facing</h2>
     <div class="btns" id="faces"></div>
+  </section>
+  <section class="card">
+    <h2>Colours</h2>
+    <p class="note" style="margin:0 0 10px">Primary and accent dye every piece the hamster wears: the knight's red and steel, the sorcerer's purple and gold, the archer's green and leather, the barbarian's browns and steel.</p>
+    <div class="dye" data-role="primary"><span>Primary</span><div class="sw"></div></div>
+    <div class="dye" data-role="accent" style="margin-top:10px"><span>Accent</span><div class="sw"></div></div>
   </section>
   <section class="card" id="fitcard">
     <h2>Fit gear</h2>
@@ -212,7 +221,7 @@ function drawFx(dt){
   for(let i=fx.length-1;i>=0;i--)if(fx[i].life<=0)fx.splice(i,1);
 }
 function drawHamster(S,x,y,scale,st,t){
-  const gear=st.gear||{};
+  const gear=st.gear||{};DYE=st.dye||null;
   const wpn=gear.weapon&&WEAPONS[gear.weapon]?gear.weapon:null;
   const f=st.facing==='left'?'side':st.facing,flip=st.facing==='left',R=RIG[f];
   const ph=st.phase,walking=st.moving;
@@ -269,7 +278,7 @@ function drawHamster(S,x,y,scale,st,t){
   }
   if(f==='front'){
     R.feet.forEach(([px,py],i)=>{part(footImg,px+(i?sx:-sx),py-lift(i)-(shoe?6:0)+sy,{flipX:i===0,s:footS});
-      if(wornShoes){const k=gear.shoes+'-shoes-'+i,m=WORN[f][k],im=WIMG2[f+'/'+k];if(m&&im)ctx.drawImage(im,px+m.x,py-lift(i)+m.y);}});
+      if(wornShoes)wornShoe(f,gear.shoes,i,px,py-lift(i));});
     R.paws.forEach(([px,py],i)=>(wpn&&i===1)||part(S['front-paw'],px+(i?1:-1)*thrust*10,py-bob+(walking?Math.sin(ph+i*Math.PI)*8:0)-thrust*40,{flipX:i===0,s:PS}));
     hat();
     if(wpn){const hx=96+thrust*10,hy=-70-bob+(walking?Math.sin(ph+Math.PI)*8:0)-thrust*40;
@@ -280,7 +289,7 @@ function drawHamster(S,x,y,scale,st,t){
 
 // ---------- state and input ----------
 let fur=PRESETS[0].slice(1);
-const hero={x:480,y:330,vx:0,vy:0,facing:'front',phase:0,moving:false,act:null,actT:0,inPlace:false,tx:null,ty:null,gear:{hat:'knight',shirt:'knight',back:'knight',shoes:'knight',weapon:'sword'}};
+const hero={x:480,y:330,vx:0,vy:0,facing:'front',phase:0,moving:false,act:null,actT:0,inPlace:false,tx:null,ty:null,gear:{hat:'knight',shirt:'knight',back:'knight',shoes:'knight',weapon:'sword'},dye:{primary:null,accent:null}};
 const keys=new Set();
 addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;
   if(fitS.on&&e.code.startsWith('Arrow')){const t=fitTarget();if(t.fit){const st=e.shiftKey?10:2,d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.code];t.fit.x=(t.fit.x||0)+d[0]*st*(t.flip?-1:1);t.fit.y=(t.fit.y||0)+d[1]*st;saveFit();}e.preventDefault();return;}keys.add(e.code);if(e.code==='KeyJ')act('attack');if(e.code==='KeyK')act('hurt');if(e.code.startsWith('Arrow'))e.preventDefault();});
@@ -341,6 +350,12 @@ document.getElementById('fitcopy').addEventListener('click',()=>{const t=rigJSON
 document.getElementById('fitclear').addEventListener('click',()=>{GEAR_FIT=clone(GEAR_FILE);try{localStorage.removeItem(FIT_KEY);}catch(e){}saveFit();fitmsg.textContent='Back to the saved fit.';});
 for(const el of [outfits,slotsEl,document.getElementById('faces')])el.addEventListener('click',()=>setTimeout(fitRead));
 slotsEl.addEventListener('change',()=>setTimeout(fitRead));
+const DYE_SWATCHES=['#d23b3b','#f08a24','#f2c94c','#4caf50','#2bb3a8','#3f7ae0','#8a4fd6','#e86aa6','#f4f1ea','#3a3436','#c9a227','#8a8f99'];
+for(const el of document.querySelectorAll('.dye')){const role=el.dataset.role,sw=el.querySelector('.sw');
+  sw.innerHTML=`<button class="none on" data-c="" aria-label="As drawn">as drawn</button>`+DYE_SWATCHES.map(c=>`<button data-c="${c}" style="background:${c}" aria-label="${c}"></button>`).join('')+`<input type="color" aria-label="Custom ${role} colour" value="#3f7ae0">`;
+  const set=c=>{hero.dye[role]=c||null;for(const b of sw.querySelectorAll('button'))b.classList.toggle('on',b.dataset.c===(c||''));};
+  sw.addEventListener('click',e=>{if(e.target.dataset.c!==undefined)set(e.target.dataset.c);});
+  sw.querySelector('input').addEventListener('input',e=>set(e.target.value));}
 const faces=document.getElementById('faces');
 faces.innerHTML=['front','back','side','left'].map(f=>`<button data-f="${f}">${f[0].toUpperCase()+f.slice(1)}</button>`).join('');
 faces.addEventListener('click',e=>{const f=e.target.dataset.f;if(f)hero.facing=f;});
@@ -390,12 +405,33 @@ const WORN={},WIMG2={};
 // Hand nudges on top of the extracted offsets (assets/gear/worn/adjust.json), kept separate so a
 // re-cut never loses them: {"side/sorcerer-hat": {"dx": 0, "dy": 26}}.
 let ADJ={};
-const loadWorn=()=>fetch('assets/gear/worn/adjust.json').then(r=>r.ok?r.json():{}).catch(()=>({})).then(a=>{ADJ=a;}).then(()=>Promise.all(['front','back','side'].map(fc=>fetch('assets/gear/worn/'+fc+'.json').then(r=>r.ok?r.json():{}).then(m=>{
+const loadWorn=()=>fetch('assets/gear/worn/dyes.json').then(r=>r.ok?r.json():{}).catch(()=>({})).then(d=>{DYES=d;}).then(()=>fetch('assets/gear/worn/adjust.json')).then(r=>r.ok?r.json():{}).catch(()=>({})).then(a=>{ADJ=a;}).then(()=>Promise.all(['front','back','side'].map(fc=>fetch('assets/gear/worn/'+fc+'.json').then(r=>r.ok?r.json():{}).then(m=>{
   for(const k in m){const d=ADJ[fc+'/'+k];if(d){m[k].x+=d.dx||0;m[k].y+=d.dy||0;}}WORN[fc]=m;
   return Promise.all(Object.keys(m).map(k=>new Promise(ok=>{const i=new Image();i.onload=()=>{WIMG2[fc+'/'+k]=i;ok();};i.onerror=ok;i.src='assets/gear/worn/'+fc+'/'+k+'.png';})));}).catch(()=>{WORN[fc]={};}))));
 const wornHas=(f,cls,slot)=>!!(cls&&WORN[f]&&Object.keys(WORN[f]).some(k=>k===cls+'-'+slot||k.startsWith(cls+'-'+slot+'-')));
-function wornShoe(f,cls,i,x,y){const k=cls+'-shoes-'+i,m=WORN[f]&&WORN[f][k],im=WIMG2[f+'/'+k];if(m&&im)ctx.drawImage(im,x+m.x,y+m.y);}
-function wornDraw(f,cls,slot){const k=cls+'-'+slot,m=WORN[f]&&WORN[f][k],im=WIMG2[f+'/'+k];if(m&&im)ctx.drawImage(im,m.x,m.y);}
+// ---------- dyes ----------
+// Every hamster can have a primary and an accent colour. Each class's outfit has one colour family
+// for each (assets/gear/worn/dyes.json): knight red / steel, sorcerer purple / gold, archer green /
+// leather, barbarian browns / steel. A piece keeps its own class's families wherever it is worn, and
+// recolouring keeps the drawn shading (same idea as fur). Anything outside both families stays as drawn.
+let DYES={},DYE=null;   // DYE is set per hamster while drawing: {primary:'#rrggbb'|null, accent:...}
+const inFam=(f,h,s,v)=>{if(f.grey)return s<.16&&v>.32;const[a,b]=f.h,inh=a<b?(h>=a&&h<=b):(h>=a||h<=b);return inh&&s>=f.smin&&v>.25&&v<=(f.vmax||1);};
+const dyeCache=new Map();
+function dyed(im,cls,dye){
+  if(!dye||(!dye.primary&&!dye.accent)||!DYES[cls])return im;
+  const key=im.src+'|'+dye.primary+'|'+dye.accent;if(dyeCache.has(key))return dyeCache.get(key);
+  const c=document.createElement('canvas');c.width=im.width;c.height=im.height;const x=c.getContext('2d');x.drawImage(im,0,0);
+  const d=x.getImageData(0,0,c.width,c.height),p=d.data,fams=[];
+  for(const role of ['primary','accent'])if(dye[role]&&DYES[cls][role])fams.push([DYES[cls][role],rgb2hsv(...hex2rgb(dye[role]))]);
+  for(let i=0;i<p.length;i+=4){if(!p[i+3])continue;const[h,sat,v]=rgb2hsv(p[i],p[i+1],p[i+2]);
+    for(const[f,[th,ts,tv]]of fams){if(!inFam(f,h,sat,v))continue;
+      const ns=f.grey?ts:Math.min(1,ts*sat/f.ref.s),nv=Math.min(1,tv*v/f.ref.v);
+      const[r,g,b]=hsv2rgb(th,ns,nv);p[i]=r;p[i+1]=g;p[i+2]=b;break;}}
+  x.putImageData(d,0,0);dyeCache.set(key,c);return c;
+}
+const pieceCls=k=>k.split('-')[0];
+function wornShoe(f,cls,i,x,y){const k=cls+'-shoes-'+i,m=WORN[f]&&WORN[f][k],im=WIMG2[f+'/'+k];if(m&&im)ctx.drawImage(dyed(im,cls,DYE),x+m.x,y+m.y);}
+function wornDraw(f,cls,slot){const k=cls+'-'+slot,m=WORN[f]&&WORN[f][k],im=WIMG2[f+'/'+k];if(m&&im)ctx.drawImage(dyed(im,cls,DYE),m.x,m.y);}
 const loadWeapons=()=>fetch('assets/gear/weapons/parts.json').then(r=>r.json()).then(m=>{WS=m._scale||1;return Promise.all(Object.keys(WEAPONS).map(w=>new Promise(ok=>{const i=new Image();i.onload=()=>{WIMG['weapons-'+w]=i;ok();};i.onerror=ok;i.src='assets/gear/weapons/weapons-'+w+'.png';})));}).catch(()=>{});
 Promise.all(NAMES.map(load).concat([loadGear(),loadWeapons(),loadWorn()])).then(()=>{setFur(fur[0],fur[1]);requestAnimationFrame(frame);}).catch(()=>{stage.insertAdjacentHTML('beforeend','<p style="position:absolute;inset:0;display:grid;place-items:center;margin:0">Could not load assets/hamster/*.png</p>');});
 resize();
