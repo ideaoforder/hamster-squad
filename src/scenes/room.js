@@ -1,6 +1,6 @@
 // A dungeon room: runs the Game (src/game.js) and turns its state into sprites every frame.
 // The room itself is Tiny Dungeon tiles (src/dungeon.js), rebuilt whenever the party changes room
-// or the doors open. Monsters are tiles too, for now; hamsters are live textures (src/actors.js).
+// or the doors open. Monsters are drawn art where it exists, Tiny Dungeon tiles otherwise; hamsters are live textures (src/actors.js).
 import {FONT, hex} from '../config.js';
 import {drawParty, forgetUnseen} from './party.js';
 import {showTouch} from '../input.js';
@@ -59,12 +59,19 @@ export class Room extends Phaser.Scene {
     drawParty(this, g, this.views);
     // monsters
     for (const e of g.enemies) {
-      const T = etype(e.type), v = this.view(e, () => ({img: this.add.image(0, 0, 'td', T.tile).setOrigin(.5, 1).setScale(T.scale)}));
+      const T = etype(e.type), v = this.view(e, () => ({img: T.art ? this.add.image(0, 0, T.art + '-front').setOrigin(.5, 1) : this.add.image(0, 0, 'td', T.tile).setOrigin(.5, 1), look: 'front'}));
       const hop = T.ai === 'chase' || T.ai === 'melee' ? Math.abs(Math.sin(e.walk)) * 3 : 0;
       const wob = e.windup > 0 ? Math.sin(g.time * 60) * 2 : 0;
       const sq = T.ai === 'hop' && e.hopT <= 0 ? 1 + Math.max(0, .15 - e.rest) * 1.2 : 1;   // a slime squashes before it jumps
-      v.img.setPosition(e.x + wob, e.y - e.lift - hop).setDepth(e.y).setFlipX(e.face * T.faces < 0)
-        .setScale(T.scale * (2 - sq), T.scale * sq)
+      const s = T.art ? .5 : T.scale;   // drawn art is stored at 2x
+      if (T.art) {   // drawn monsters have four facings: the way they're going (or aiming)
+        const [fx, fy] = e.windup > 0 || e.dashT > 0 ? [e.aimX, e.aimY] : [e.mvx, e.mvy];
+        if (Math.hypot(fx, fy) > 1e-3) v.look = Math.abs(fx) > Math.abs(fy) * 1.2 ? (fx < 0 ? 'left' : 'right') : fy < 0 ? 'back' : 'front';
+        v.img.setTexture(T.art + '-' + v.look);
+      } else v.img.setFlipX(e.face * T.faces < 0);
+      const flap = T.ai === 'flutter' && T.art ? 1 + Math.sin(g.time * 22 + e.t) * .12 : 1;   // wings beating
+      v.img.setPosition(e.x + wob, e.y - e.lift - hop).setDepth(e.y)
+        .setScale(s * (2 - sq) * flap, s * sq * (2 - flap))
         .setAlpha(e.spawn > 0 ? Math.max(0, 1 - e.spawn / .5) : T.ai === 'drift' ? .75 : 1);
       if (e.flash > 0) v.img.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL); else v.img.clearTint().setTintMode(Phaser.TintModes.MULTIPLY);
     }
@@ -129,7 +136,7 @@ export class Room extends Phaser.Scene {
       if (p.ram > 0) { o.fillStyle(0xffb450, .25); for (let k = 1; k < 4; k++) o.fillCircle(p.x - p.rdx * k * 16, p.y - 20 - p.rdy * k * 16, 16 - k * 3); }
     }
     for (const e of g.enemies) if (e.hp < e.maxHp && e.spawn <= 0) {
-      const T = etype(e.type), w = T.boss ? 80 : 28, y = e.y - e.lift - T.scale * 16 - 8;
+      const T = etype(e.type), w = T.boss ? 80 : 28, y = e.y - e.lift - T.h - 8;
       o.fillStyle(0x000000, .6); o.fillRoundedRect(e.x - w / 2, y, w, 5, 2);
       o.fillStyle(0xff5a5a, 1); o.fillRoundedRect(e.x - w / 2, y, Math.max(1, w * Math.max(0, e.hp / e.maxHp)), 5, 2);
     }

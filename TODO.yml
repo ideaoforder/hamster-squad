@@ -153,29 +153,30 @@ tasks:
       - "Sheets come out small (hamsters about 0.55-0.75x the rig), so pieces are upscaled and a little soft. Bigger cells next time would help." 
 
   - id: monsters
-    status: todo
-    file: art/raw/monsters.png
+    status: in progress
+    file: art/raw/monsters/<name>.png
     reference: art/raw/enemy-concept.png
     what: >
       The dungeon's monsters, in the style of the enemy concept sheet (art/raw/enemy-concept.png): thick
-      dark outline, soft shading, same scale as the hamsters. The game is top-down like Zelda, and monsters
-      are animated in code (bobbing, hopping, squashing, flipping left/right), so each one needs just ONE
-      clean pose, facing the viewer (or three-quarter facing right), on a transparent or flat background,
-      one monster per cell of an even grid, feet (or the bottom of the body) on the cell's bottom line.
-      Right now these are Kenney's Tiny Dungeon pixel sprites; each drawing replaces one.
+      dark outline, soft shading, same scale as the hamsters. One sheet per monster, square, a 2x2 grid on a
+      flat magenta (#ff00ff) background: front (top left), back (top right), facing left (bottom left),
+      facing right (bottom right). One still pose each; the game animates them in code (bobbing, hopping,
+      wing flaps, squash). Leave a clear gap around each pose. tools/cut_monster.py does the rest.
+      Monsters without a sheet yet are Kenney's Tiny Dungeon pixel sprites.
     monsters:
+      - {name: skeleton, status: done}
+      - {name: octo-eyeball, status: done}
+      - {name: eyeball-bat, status: done, note: "is the game's bat"}
       - {name: slime, size: small, note: "green blob with a face; it hops"}
       - {name: rat, size: small, note: "brown rat; it scurries"}
-      - {name: bat, size: small, note: "wings spread; it flutters (the concept sheet's eyeball bat works here)"}
       - {name: spider, size: small, note: "purple, as on the concept sheet; it darts"}
       - {name: ghost, size: small, note: "pale, a little see-through; it drifts through things"}
-      - {name: crab, size: medium, note: "red crab or the concept sheet's scorpion; it pinches"}
-      - {name: mage, size: medium, note: "the concept sheet's hooded wizard; it casts green bolts from a distance"}
-      - {name: cyclops, size: boss, note: "the boss, twice as tall as a hamster; the concept sheet's troll could be it"}
-      - {name: skeleton, size: medium, note: "from the concept sheet, sword and shield; not in the game yet"}
-      - {name: octo-eyeball, size: medium, note: "from the concept sheet; not in the game yet"}
+      - {name: scorpion, size: medium, note: "from the concept sheet; replaces the crab, it pinches"}
+      - {name: wizard, size: medium, note: "the concept sheet's hooded wizard; casts bolts from a distance"}
+      - {name: troll, size: boss, note: "the boss, twice as tall as a hamster (replaces the cyclops)"}
     notes:
       - "The old 'humans' task is dropped: the game went Zelda-ward, monsters instead of humans."
+      - "First three sheets (skeleton, octo-eyeball, eyeball-bat) came out clean: 1254 px, magenta keys out well."
 
   - id: effects
     status: todo

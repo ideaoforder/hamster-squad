@@ -26,6 +26,8 @@ iPads with controllers, up to 4 players.
 - `art/sketches/`: drawings the game is built from.
 - `tools/extract_worn.py <facing> <sheet>`: cuts gear out of a dressed 4x4 sheet into `assets/gear/worn/`.
   Hand nudges go in `assets/gear/worn/adjust.json`, dye colour families in `assets/gear/worn/dyes.json`.
+- `tools/cut_monster.py <sheet> <name> <height>`: cuts a 2x2 magenta monster sheet (front, back, left, right)
+  into `assets/monsters/`; the monster's type in `ETYPES` then points at it with `art`.
 - `tools/pad_tiles.py`: pads a packed tile sheet so scaled-up pixel tiles don't bleed into each other.
 
 ## Credits

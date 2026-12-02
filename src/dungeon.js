@@ -123,5 +123,6 @@ export function roomSolids(room) {
   return s;
 }
 
-// Default size and art for a monster type.
-export const etype = t => ({scale: 3, faces: 1, ...ETYPES[t]});
+// A monster type with its defaults filled in; h is its height on screen.
+const ET = {};
+export const etype = t => ET[t] || (ET[t] = (T => ({...T, h: T.h || T.scale * 16}))({scale: 3, faces: 1, ...ETYPES[t]}));

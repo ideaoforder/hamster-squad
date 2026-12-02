@@ -1,6 +1,6 @@
 // Loads the hamster art (hamster-rig.js) and the title font, bakes the code-drawn art into textures,
 // then starts the room with the HUD on top.
-import {W, H} from '../config.js';
+import {W, H, ETYPES} from '../config.js';
 import {Game} from '../game.js';
 import {bake, paintCoin, paintArrow, paintOrb} from '../paint.js';
 
@@ -11,6 +11,8 @@ export class Boot extends Phaser.Scene {
     // his drawings, for the frames in the hamster house's art space
     for (const n of ['hamster-design', 'house-inside', 'house-outside']) this.load.image('sketch-' + n, 'assets/sketches/' + n + '.jpg');
     // the dungeon's tiles and monsters (Kenney's Tiny Dungeon, CC0)
+    // drawn monsters, four facings each (tools/cut_monster.py)
+    for (const T of Object.values(ETYPES)) if (T.art) for (const f of ['front', 'back', 'left', 'right']) this.load.image(T.art + '-' + f, 'assets/monsters/' + T.art + '-' + f + '.png');
     this.load.spritesheet('td', 'assets/tiny-dungeon/tiles-padded.png', {frameWidth: 16, frameHeight: 16, margin: 1, spacing: 2});   // tools/pad_tiles.py
   }
 

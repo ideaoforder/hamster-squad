@@ -156,11 +156,11 @@ export class Game {
     const T = etype(type);
     this.enemies.push({type, x, y, r: T.r, hp: T.hp, maxHp: T.hp, kx: 0, ky: 0, flash: 0, atkCd: rnd(.6, 1.3), windup: 0, windMax: 1,
       spawn: .5, face: 1, walk: 0, strafe: Math.random() < .5 ? 1 : -1, aimX: 1, aimY: 0, dead: false,
-      vx: 0, vy: 0, hopT: 0, rest: rnd(.3, 1), dashT: 0, lift: 0, t: rnd(0, 6)});
+      vx: 0, vy: 0, mvx: 0, mvy: 1, hopT: 0, rest: rnd(.3, 1), dashT: 0, lift: 0, t: rnd(0, 6)});
     this.poof(x, y);
   }
   // Height of a monster's middle above its feet (projectiles aim there).
-  bodyY(e) { const T = etype(e.type); return e.y - T.scale * 16 * .45 - e.lift; }
+  bodyY(e) { return e.y - etype(e.type).h * .45 - e.lift; }
 
   // ---------- combat ----------
   shoot(x, y, a, spd, dmg, team, kind, life) { this.projs.push({x, y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, dmg, team, kind, life: life || 1, r: kind === 'orb' ? 8 : 4}); }
@@ -170,7 +170,7 @@ export class Game {
     const T = etype(e.type), dx = e.x - sx, dy = e.y - sy, d = Math.hypot(dx, dy) || 1;
     e.kx += dx / d * kb / T.mass; e.ky += dy / d * kb / T.mass;
     if (dmg >= (T.boss ? 5 : 2)) { e.windup = 0; e.dashT = 0; }
-    this.floatText(e.x, e.y - T.scale * 16 - 14, dmg, '#ffe066');
+    this.floatText(e.x, e.y - T.h - 14, dmg, '#ffe066');
     this.sparks(e.x, this.bodyY(e), 5, '#fff2a8');
     if (e.hp <= 0) {
       e.dead = true; this.sparks(e.x, this.bodyY(e), 16, '#ffb347'); this.poof(e.x, e.y);
@@ -244,7 +244,7 @@ export class Game {
     const tg = this.nearestPlayer(e);
     if (!tg) return;
     const dx = tg.x - e.x, dy = tg.y - e.y, d = Math.hypot(dx, dy) || 1;
-    const move = (vx, vy) => { e.x += vx * dt; e.y += vy * dt; e.walk += dt * 9; if (Math.abs(vx) > 5) e.face = vx < 0 ? -1 : 1; };
+    const move = (vx, vy) => { e.x += vx * dt; e.y += vy * dt; e.walk += dt * 9; e.mvx = vx; e.mvy = vy; if (Math.abs(vx) > 5) e.face = vx < 0 ? -1 : 1; };
     if (e.windup <= 0 && e.dashT <= 0) e.face = dx < 0 ? -1 : 1;
     switch (T.ai) {
       case 'chase': {   // straight at you, a little wobbly
