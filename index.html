@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Dungeon Hamsters</title>
+<style>
+/* VOICE: playful, chunky, kid-readable
+   IDEA: a torchlit dungeon room seen from above, Zelda/Isaac style
+   PICTURE: the playable room itself, filling the screen
+   COLOUR and TYPE: dungeon stone purples, torch orange, class colours; Lilita One for titles
+   LAYOUT: full-bleed Phaser canvas scaled to fit, touch controls overlaid on phones/iPads */
+html,body{margin:0;height:100%;background:#15111c;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#game{position:fixed;inset:0}
+#touch{position:fixed;inset:0;pointer-events:none;display:none}
+.tb{position:absolute;pointer-events:auto;border-radius:50%;background:rgba(255,255,255,.13);border:2px solid rgba(255,255,255,.4);color:#fff;font:700 15px system-ui,sans-serif;display:flex;align-items:center;justify-content:center;touch-action:none}
+.tb.on{background:rgba(255,210,90,.45)}
+#atk{width:84px;height:84px;right:24px;bottom:28px}
+#sp{width:64px;height:64px;right:118px;bottom:40px}
+#sw{width:48px;height:48px;right:40px;bottom:124px;font-size:12px}
+#base,#knob{position:absolute;border-radius:50%;pointer-events:none;display:none}
+#base{width:110px;height:110px;margin:-55px 0 0 -55px;border:2px solid rgba(255,255,255,.3);background:rgba(255,255,255,.06)}
+#knob{width:48px;height:48px;margin:-24px 0 0 -24px;background:rgba(255,255,255,.35)}
+</style>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&display=swap" rel="stylesheet">
+</head>
+<body>
+<div id="game"></div>
+<div id="touch">
+  <div id="base"></div><div id="knob"></div>
+  <div class="tb" id="atk">ATK</div>
+  <div class="tb" id="sp">SPECIAL</div>
+  <div class="tb" id="sw">SWAP</div>
+</div>
+<script src="vendor/phaser.min.js"></script>
+<script src="hamster-rig.js"></script>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

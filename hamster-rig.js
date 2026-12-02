@@ -194,3 +194,5 @@ const HamsterRig = (() => {
 
   return {load, draw, facingFor, outfit, skin, CLASSES, SLOTS, HAS, CLASS_WEAPON, WEAPONS, AIM, FUR_PRESETS, DYE_SWATCHES};
 })();
+
+window.HamsterRig = HamsterRig;   // classic-script global, also reachable from ES modules as window.HamsterRig
