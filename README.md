@@ -1,4 +1,4 @@
-# Hamster Squad
+# Dungeon Hamsters
 
 A co-op dungeon crawler: hamsters vs humans. Four classes (Knight, Sorcerer, Archer, Barbarian),
 dress-up hamsters with swappable hats, shirts, shoes, weapons and fur colours. Phaser web build for

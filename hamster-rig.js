@@ -1,4 +1,4 @@
-// Hamster Squad: the hamster cutout rig, shared by rig.html and the game.
+// Dungeon Hamsters: the hamster cutout rig, shared by rig.html and the game.
 //
 //   await HamsterRig.load('')                    // base path to the folder holding assets/
 //   HamsterRig.draw(ctx, x, y, scale, state, t)  // feet at (x, y); scale 1 = art pixels

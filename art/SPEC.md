@@ -1,4 +1,4 @@
-# Hamster Squad art spec
+# Dungeon Hamsters art spec
 
 Read this before drawing anything. `TODO.yml` says what to draw next; this file says how.
 

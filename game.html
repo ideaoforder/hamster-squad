@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>Hamster Squad</title>
+<title>Dungeon Hamsters</title>
 <style>
 /* VOICE: playful, chunky, kid-readable
    IDEA: a torchlit dungeon room seen from above, Zelda/Isaac style
@@ -477,7 +477,7 @@ function draw(){
   if(state==='over'){ctx.fillStyle='rgba(15,10,22,.6)';ctx.fillRect(0,0,W,H);centerText('All hamsters down!',250,52,'#ff6b6b');if(endT>1.2)centerText('Press attack to try again',300,24,'#fff');}
   if(state==='title'){
     ctx.fillStyle='rgba(15,10,22,.7)';ctx.fillRect(0,0,W,H);
-    centerText('HAMSTER SQUAD',150,68,'#ffd23f');
+    centerText('DUNGEON HAMSTERS',150,68,'#ffd23f');
     centerText('hamsters vs humans · one-room prototype',190,22,'#e6dcf5');
     ORDER.forEach((c,i)=>{const x=300+i*120;HR.draw(ctx,x,322,.36,{facing:'front',phase:time*9+i,moving:true,fur:LOOKS[i].fur,gear:HR.outfit(c)},time+i);ctx.font='700 14px system-ui,sans-serif';ctx.textAlign='center';ctx.fillStyle=CLASSES[c].color;ctx.fillText(CLASSES[c].name,x,356);ctx.fillStyle='#b9b2c4';ctx.font='600 11px system-ui,sans-serif';ctx.fillText(CLASSES[c].special,x,372);ctx.textAlign='left';});
     if(Math.floor(time*2)%2===0)centerText(isTouch?"Tap to join":"Press any key or controller button to join",412,26,'#fff');
