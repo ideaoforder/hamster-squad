@@ -97,8 +97,8 @@ function skin(f1,f2){
 // Part placement in sheet pixels, relative to the body's bottom centre. Body is about 245 wide, 265 tall.
 const RIG={
   front:{feet:[[-56,-12],[56,-12]],paws:[[-46,-62],[46,-62]],pawsBehind:false},
-  back:{feet:[[-54,-6],[54,-6]],paws:[[-96,-78],[96,-78]],pawsBehind:true},
-  side:{feet:[[46,-10]],backFoot:[-52,-12],paws:[[70,-58]],backPaw:[34,-66]},
+  back:{feet:[[-50,4],[50,4]],paws:[[-96,-78],[96,-78]],pawsBehind:true,feetBehind:true},
+  side:{feet:[[46,-10]],backFoot:[-54,-10],paws:[[70,-58]],backPaw:[34,-66]},
   pawScale:.72,footScale:.8,
 };
 function part(img,x,y,opt={}){
@@ -121,17 +121,18 @@ function drawHamster(S,x,y,scale,st,t){
   ctx.save();ctx.translate(x+shakeX*scale,y);ctx.scale(scale*(flip?-1:1),scale);
   ctx.fillStyle='rgba(0,0,0,.3)';ctx.beginPath();ctx.ellipse(0,0,118,30,0,0,Math.PI*2);ctx.fill();
   // behind the body
-  if(f==='side'){part(S['side-foot'],R.backFoot[0]-Math.cos(ph)*(walking?14:0),R.backFoot[1]-lift(1),{dark:true,s:FS});
+  if(f==='side'){part(S['side-foot'],R.backFoot[0]+Math.cos(ph)*(walking?16:0),R.backFoot[1]-lift(1),{dark:true,s:FS*.92});
     part(S['side-paw'],R.backPaw[0]+(walking?-Math.sin(ph)*10:0)+thrust*10,R.backPaw[1]-bob,{dark:true,s:PS});}
+  if(R.feetBehind)R.feet.forEach(([px,py],i)=>part(S[f+'-foot'],px,py-lift(i)*.6,{flipX:i===0,s:FS*.85}));
   if(R.pawsBehind)R.paws.forEach(([px,py],i)=>part(S[f+'-paw'],px,py-bob+(walking?Math.sin(ph+i*Math.PI)*8:0),{flipX:i===0,dark:true,s:PS}));
   // body, squashed from its feet
   ctx.save();ctx.translate(0,-bob);ctx.rotate(lean);ctx.scale(1/sq,sq);
   const b=S[body];ctx.drawImage(b,-b.width/2,-b.height+6);ctx.restore();
   // in front
-  if(f==='side'){part(S['side-foot'],R.feet[0][0]+Math.cos(ph)*(walking?14:0),R.feet[0][1]-lift(0),{s:FS});
+  if(f==='side'){part(S['side-foot'],R.feet[0][0]-Math.cos(ph)*(walking?16:0),R.feet[0][1]-lift(0),{s:FS});
     part(S['side-paw'],R.paws[0][0]+thrust*46+(walking?Math.sin(ph)*10:0),R.paws[0][1]-bob-thrust*6,{rot:-thrust*.5,s:PS});}
   else{
-    R.feet.forEach(([px,py],i)=>part(S[f+'-foot'],px,py-lift(i),{flipX:i===0,s:FS}));
+    if(!R.feetBehind)R.feet.forEach(([px,py],i)=>part(S[f+'-foot'],px,py-lift(i),{flipX:i===0,s:FS}));
     if(!R.pawsBehind)R.paws.forEach(([px,py],i)=>part(S[f+'-paw'],px+(i?1:-1)*thrust*10,py-bob+(walking?Math.sin(ph+i*Math.PI)*8:0)-thrust*40,{flipX:i===0,s:PS}));
   }
   ctx.restore();
