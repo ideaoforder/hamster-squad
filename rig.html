@@ -36,6 +36,7 @@ input[type=color]{width:44px;height:36px;border:0;background:none;padding:0;curs
 .slots{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin-top:10px}
 .slots label{display:grid;gap:4px;color:var(--dim);font-size:13px}
 select{min-height:44px;font:16px system-ui,sans-serif;border-radius:10px;border:0;background:#3a3047;color:var(--ink);padding:0 10px}
+.card[hidden],[hidden]{display:none}
 .note{color:var(--dim);font-size:14px;margin:12px 0 0}
 </style>
 </head>
@@ -64,8 +65,20 @@ select{min-height:44px;font:16px system-ui,sans-serif;border-radius:10px;border:
     <h2 style="margin-top:16px">Facing</h2>
     <div class="btns" id="faces"></div>
   </section>
+  <section class="card" id="fitcard">
+    <h2>Fit gear</h2>
+    <div class="btns"><button id="fiton">Fit mode</button></div>
+    <div id="fitui" hidden>
+      <p class="note" style="margin:10px 0">Pick a piece, then drag it on the stage. Arrow keys nudge it (Shift for bigger steps). Changes are kept in this browser; copy the numbers to save them for good.</p>
+      <div class="btns" id="fitslots"></div>
+      <div class="btns" style="margin-top:8px"><button data-k="s-">Smaller</button><button data-k="s+">Bigger</button><button data-k="r-">Tilt left</button><button data-k="r+">Tilt right</button><button data-k="reset">Reset piece</button></div>
+      <p class="note" id="fitread" style="margin:10px 0"></p>
+      <div class="btns"><button id="fitcopy">Copy rig JSON</button><button id="fitclear">Undo all my changes</button></div>
+      <p class="note" id="fitmsg" style="margin:8px 0 0"></p>
+    </div>
+  </section>
 </div>
-<p class="note">Built from <code>art/raw/hamster-base.png</code>: one body per facing and expression, plus paws and feet the game moves in code. Gear and weapons work in every facing.</p>
+<p class="note">Built from <code>art/raw/hamster-base.png</code>: one body per facing and expression, plus paws and feet the game moves in code. Gear and weapons work in every facing. Gear positions live in <code>assets/gear/rig.json</code>; Fit mode edits them.</p>
 </main>
 <script>
 {
@@ -117,29 +130,14 @@ const PS=RIG.pawScale,FS=RIG.footScale;
 // Gear placement per facing, in base-body pixels from the body's bottom centre (body spans y -259..6).
 // y is where the piece's bottom edge sits, x shifts it, s scales it on top of the sheet's own scale.
 // sc names which sheet scale a piece uses when it differs from its facing's (front shoes came on the
-// back/side sheet). This table is the rig data the game will load; tune numbers here.
+// back/side sheet). The table lives in assets/gear/rig.json; fit mode on this page edits it.
 const CLASSES=['knight','sorcerer','archer','barbarian'];
-const GEAR_FIT={
-  front:{
-    knight:   {hat:{y:-150,s:.92},shirt:{y:26,s:.78},back:{y:-6,s:1.02},shoes:{s:.62,sc:'back'}},
-    sorcerer: {hat:{y:-196,s:.86},shirt:{y:26,s:.78},shoes:{s:.62,sc:'back'}},
-    archer:   {hat:{y:-48,s:.98,lining:true},shirt:{y:26,s:.78},back:{x:78,y:-120,s:.86,rot:.35},shoes:{s:.62,sc:'back'}},
-    barbarian:{hat:{y:-176,s:.9},shirt:{y:26,s:.78},back:{y:-2,s:1.06},shoes:{s:.62,sc:'back'}},
-  },
-  back:{
-    knight:   {hat:{y:-150,s:.92},shirt:{y:26,s:.82},back:{y:-4,s:1.0},shoes:{s:.6}},
-    sorcerer: {hat:{y:-196,s:.86},shirt:{y:26,s:.82},shoes:{s:.6}},
-    archer:   {hat:{y:-48,s:.98},shirt:{y:26,s:.82},back:{x:34,y:-96,s:.82,rot:.25},shoes:{s:.6}},
-    barbarian:{hat:{y:-176,s:.9},shirt:{y:26,s:.82},back:{y:-2,s:1.04},shoes:{s:.6}},
-  },
-  side:{
-    knight:   {hat:{x:8,y:-158,s:.92},shirt:{x:4,y:26,s:.8},back:{x:-56,y:-8,s:.95},shoes:{s:.62}},
-    sorcerer: {hat:{x:2,y:-214,s:.86},shirt:{x:4,y:26,s:.8},shoes:{s:.62}},
-    archer:   {hat:{x:-22,y:-52,s:.96},shirt:{x:4,y:26,s:.8},back:{x:-80,y:-96,s:.82,rot:-.3},shoes:{s:.62}},
-    barbarian:{hat:{x:6,y:-194,s:.9},shirt:{x:4,y:26,s:.8},back:{x:-40,y:-2,s:.95},shoes:{s:.62}},
-  },
-};
-const G={},GSC={front:1,back:1,side:1};
+const HAS=(c,sl)=>!(c==='sorcerer'&&sl==='back');   // the sorcerer has no back item
+let GEAR_FIT={front:{},back:{},side:{}},GEAR_FILE=null;   // loaded from assets/gear/rig.json
+const FIT_KEY='hamster-rig-fit';
+const clone=o=>JSON.parse(JSON.stringify(o));
+
+const G={},GSC={front:1,back:1,side:1};let HL=null;
 const fitOf=(f,cls,slot)=>GEAR_FIT[f][cls]&&GEAR_FIT[f][cls][slot];
 const gearImg=(f,cls,slot)=>G[f+'/'+cls+'-'+slot];
 const gearScale=(f,fit)=>GSC[fit.sc||f]*(fit.s||1);
@@ -156,8 +154,8 @@ const shirtCache={};
 function maskedShirt(f,cls){
   const key=f+cls;if(shirtCache[key])return shirtCache[key];
   const b=src[f+'-body'],c=document.createElement('canvas');c.width=b.width;c.height=b.height;
-  const x=c.getContext('2d'),saved=ctx;
-  x.translate(b.width/2,b.height-6);ctx=x;gearDraw(f,'shirt',cls);ctx=saved;
+  const x=c.getContext('2d'),saved=ctx,hl=HL;HL=null;
+  x.translate(b.width/2,b.height-6);ctx=x;gearDraw(f,'shirt',cls);ctx=saved;HL=hl;
   x.setTransform(1,0,0,1,0,0);x.globalCompositeOperation='destination-in';x.drawImage(b,0,0);
   return shirtCache[key]=c;
 }
@@ -165,7 +163,9 @@ function gearDraw(f,slot,cls,layer){
   const fit=fitOf(f,cls,slot);let im=gearImg(f,cls,slot);if(!im||!fit)return;
   if(fit.lining){im.split=im.split||splitLining(im);im=layer==='inner'?im.split.inner:im.split.outer;}else if(layer==='inner')return;
   const k=gearScale(f,fit),w=im.width*k,h=im.height*k;
-  ctx.save();ctx.translate(fit.x||0,fit.y);if(fit.rot)ctx.rotate(fit.rot);ctx.drawImage(im,-w/2,-h,w,h);ctx.restore();
+  ctx.save();ctx.translate(fit.x||0,fit.y);if(fit.rot)ctx.rotate(fit.rot);ctx.drawImage(im,-w/2,-h,w,h);
+  if(HL===f+'/'+slot+'/'+cls&&layer!=='inner'){ctx.setLineDash([10,8]);ctx.strokeStyle='#ffd23f';ctx.lineWidth=4;ctx.strokeRect(-w/2,-h,w,h);ctx.setLineDash([]);}
+  ctx.restore();
 }
 // ---------- weapons ----------
 // grip: where the paw holds it, as a fraction of the sprite's width from the left.
@@ -224,9 +224,10 @@ function drawHamster(S,x,y,scale,st,t){
   if(f!=='back'){if(act==='attack')body+='-shout';else if(act==='hurt')body+='-hurt';else if(t%3.3<.13)body+='-blink';}
   // feet or shoes: the shoe image and its scale for this facing, if any
   const shoeFit=gear.shoes&&fitOf(f,gear.shoes,'shoes'),shoe=shoeFit&&gearImg(f,gear.shoes,'shoes');
-  const footImg=shoe||S[f+'-foot'],footS=shoe?gearScale(f,shoeFit):FS;
+  const footImg=shoe||S[f+'-foot'],footS=shoe?gearScale(f,shoeFit):FS,sx=shoe?shoeFit.x||0:0,sy=shoe?shoeFit.y||0:0;
   const bodyT=()=>{ctx.save();ctx.translate(0,-bob);ctx.rotate(lean);ctx.scale(1/sq,sq);};
-  const shirt=()=>{if(gear.shirt&&gearImg(f,gear.shirt,'shirt')){bodyT();const m=maskedShirt(f,gear.shirt);ctx.drawImage(m,-m.width/2,-m.height+6);ctx.restore();}};
+  const shirt=()=>{if(gear.shirt&&gearImg(f,gear.shirt,'shirt')){bodyT();const m=maskedShirt(f,gear.shirt);ctx.drawImage(m,-m.width/2,-m.height+6);
+    if(HL===f+'/shirt/'+gear.shirt){ctx.globalAlpha=.35;gearDraw(f,'shirt',gear.shirt);ctx.globalAlpha=1;}ctx.restore();}};
   const hat=layer=>{if(gear.hat){bodyT();gearDraw(f,'hat',gear.hat,layer);ctx.restore();}};
   const backItem=()=>{if(gear.back){bodyT();gearDraw(f,'back',gear.back);ctx.restore();}};
   const wAng=wpn?weaponAngle(wpn,f,act,at):0,recoil=wpn&&!WEAPONS[wpn].melee&&act==='attack'?Math.sin(Math.min(1,at/.3)*Math.PI)*14:0;
@@ -235,13 +236,13 @@ function drawHamster(S,x,y,scale,st,t){
 
   // ---- behind the body
   if(f==='side'){
-    part(footImg,R.backFoot[0]+Math.cos(ph)*(walking?16:0)+(shoe?14:0),R.backFoot[1]-lift(1)-(shoe?8:0),{dark:true,s:footS*.92});
+    part(footImg,R.backFoot[0]+Math.cos(ph)*(walking?16:0)+(shoe?14:0)+sx,R.backFoot[1]-lift(1)-(shoe?8:0)+sy,{dark:true,s:footS*.92});
     part(S['side-paw'],R.backPaw[0]+(walking?-Math.sin(ph)*10:0)+thrust*10,R.backPaw[1]-bob,{dark:true,s:PS});
-    if(shoe)part(shoe,R.feet[0][0]+18-Math.cos(ph)*(walking?16:0),R.feet[0][1]-lift(0)-8,{s:footS});
+    if(shoe)part(shoe,R.feet[0][0]+18-Math.cos(ph)*(walking?16:0)+sx,R.feet[0][1]-lift(0)-8+sy,{s:footS});
     backItem();
   }
   if(f==='back'){
-    R.feet.forEach(([px,py],i)=>part(footImg,px,py-lift(i)*.6+(shoe?-6:0),{flipX:i===0,s:footS*(shoe?1:.85)}));
+    R.feet.forEach(([px,py],i)=>part(footImg,px+(i?sx:-sx),py-lift(i)*.6+(shoe?-6:0)+sy,{flipX:i===0,s:footS*(shoe?1:.85)}));
     if(wpn)drawWeapon(wpn,R.paws[1][0]-14,R.paws[1][1]-bob,wAng,recoil);
     R.paws.forEach(([px,py],i)=>part(S['back-paw'],px,py-bob+(walking?Math.sin(ph+i*Math.PI)*8:0),{flipX:i===0,dark:true,s:PS}));
   }
@@ -261,7 +262,7 @@ function drawHamster(S,x,y,scale,st,t){
     part(S['side-paw'],hx,hy,{rot:-thrust*.5,s:PS});
   }
   if(f==='front'){
-    R.feet.forEach(([px,py],i)=>part(footImg,px,py-lift(i)-(shoe?6:0),{flipX:i===0,s:footS}));
+    R.feet.forEach(([px,py],i)=>part(footImg,px+(i?sx:-sx),py-lift(i)-(shoe?6:0)+sy,{flipX:i===0,s:footS}));
     R.paws.forEach(([px,py],i)=>(wpn&&i===1)||part(S['front-paw'],px+(i?1:-1)*thrust*10,py-bob+(walking?Math.sin(ph+i*Math.PI)*8:0)-thrust*40,{flipX:i===0,s:PS}));
     hat();
     if(wpn){const hx=96+thrust*10,hy=-70-bob+(walking?Math.sin(ph+Math.PI)*8:0)-thrust*40;
@@ -274,14 +275,22 @@ function drawHamster(S,x,y,scale,st,t){
 let fur=PRESETS[0].slice(1);
 const hero={x:480,y:330,vx:0,vy:0,facing:'front',phase:0,moving:false,act:null,actT:0,inPlace:false,tx:null,ty:null,gear:{hat:'knight',shirt:'knight',back:'knight',shoes:'knight',weapon:'sword'}};
 const keys=new Set();
-addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;keys.add(e.code);if(e.code==='KeyJ')act('attack');if(e.code==='KeyK')act('hurt');if(e.code.startsWith('Arrow'))e.preventDefault();});
+addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;
+  if(fitS.on&&e.code.startsWith('Arrow')){const t=fitTarget();if(t.fit){const st=e.shiftKey?10:2,d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.code];t.fit.x=(t.fit.x||0)+d[0]*st*(t.flip?-1:1);t.fit.y=(t.fit.y||0)+d[1]*st;saveFit();}e.preventDefault();return;}keys.add(e.code);if(e.code==='KeyJ')act('attack');if(e.code==='KeyK')act('hurt');if(e.code.startsWith('Arrow'))e.preventDefault();});
 addEventListener('keyup',e=>keys.delete(e.code));
 function act(a){if(hero.act==='attack'&&hero.actT<.3)return;hero.act=a;hero.actT=0;if(a==='attack'&&hero.gear.weapon)weaponFx(hero.gear.weapon,hero.facing==='left'?'side':hero.facing,hero.facing==='left',hero.x,hero.y,.62);}
 const toRoom=e=>{const r=stage.getBoundingClientRect();return[(e.clientX-r.left)/r.width*W,(e.clientY-r.top)/r.height*H];};
 let dragging=false;
-stage.addEventListener('pointerdown',e=>{dragging=true;stage.setPointerCapture(e.pointerId);[hero.tx,hero.ty]=toRoom(e);});
-stage.addEventListener('pointermove',e=>{if(dragging)[hero.tx,hero.ty]=toRoom(e);});
-const stop=()=>{dragging=false;hero.tx=hero.ty=null;};
+const fitS={on:false,slot:'hat',drag:null};
+const fitTarget=()=>{const f=hero.facing==='left'?'side':hero.facing,cls=hero.gear[fitS.slot];return{f,cls,flip:hero.facing==='left',fit:cls&&fitOf(f,cls,fitS.slot)};};
+const saveFit=()=>{try{localStorage.setItem(FIT_KEY,JSON.stringify(GEAR_FIT));}catch(e){}for(const k in shirtCache)delete shirtCache[k];fitRead();};
+const r2=v=>Math.round(v*100)/100;
+function fitRead(){const el=document.getElementById('fitread');if(!el)return;const{f,cls,fit}=fitTarget();
+  el.textContent=!cls?`No ${fitS.slot} on. Put one on above (Outfit or the ${fitS.slot} menu).`:!fit?`The ${cls} has no ${fitS.slot}.`:
+    `${cap(cls)} ${fitS.slot}, ${hero.facing==='left'?'side (mirrored)':f} view: x ${Math.round(fit.x||0)}, y ${Math.round(fit.y||0)}, size ${r2(fit.s||1)}, tilt ${r2(fit.rot||0)}`;}
+stage.addEventListener('pointerdown',e=>{if(fitS.on){const t=fitTarget();if(t.fit){const[px,py]=toRoom(e);fitS.drag={px,py,x:t.fit.x||0,y:t.fit.y||0,t};stage.setPointerCapture(e.pointerId);}return;}dragging=true;stage.setPointerCapture(e.pointerId);[hero.tx,hero.ty]=toRoom(e);});
+stage.addEventListener('pointermove',e=>{if(fitS.drag){const d=fitS.drag,[px,py]=toRoom(e);d.t.fit.x=Math.round(d.x+(px-d.px)/FIT_SCALE*(d.t.flip?-1:1));d.t.fit.y=Math.round(d.y+(py-d.py)/FIT_SCALE);saveFit();return;}if(dragging)[hero.tx,hero.ty]=toRoom(e);});
+const stop=()=>{dragging=false;fitS.drag=null;hero.tx=hero.ty=null;};
 stage.addEventListener('pointerup',stop);stage.addEventListener('pointercancel',stop);
 let padPrev=[];
 function readPad(){let mx=0,my=0;try{for(const g of navigator.getGamepads?navigator.getGamepads():[]){if(!g)continue;const b=k=>!!(g.buttons[k]&&g.buttons[k].pressed);
@@ -301,14 +310,30 @@ walkBtn.addEventListener('click',()=>{hero.inPlace=!hero.inPlace;walkBtn.classLi
 const outfits=document.getElementById('outfits'),slotsEl=document.getElementById('slots'),SLOTS=['hat','shirt','back','shoes'];
 const cap=t=>t[0].toUpperCase()+t.slice(1);
 outfits.innerHTML=['none'].concat(CLASSES).map(c=>`<button data-o="${c}">${cap(c)}</button>`).join('');
-const outfitGear=o=>{const g={};for(const sl of SLOTS)g[sl]=o==='none'||!GEAR_FIT.front[o][sl]?null:o;g.weapon=o==='none'?null:CLASS_WEAPON[o];return g;};
-slotsEl.innerHTML=SLOTS.map(sl=>`<label>${cap(sl)}<select data-s="${sl}"><option value="">None</option>${CLASSES.filter(c=>GEAR_FIT.front[c][sl]).map(c=>`<option value="${c}">${cap(c)}</option>`).join('')}</select></label>`).join('')
+const outfitGear=o=>{const g={};for(const sl of SLOTS)g[sl]=o==='none'||!HAS(o,sl)?null:o;g.weapon=o==='none'?null:CLASS_WEAPON[o];return g;};
+slotsEl.innerHTML=SLOTS.map(sl=>`<label>${cap(sl)}<select data-s="${sl}"><option value="">None</option>${CLASSES.filter(c=>HAS(c,sl)).map(c=>`<option value="${c}">${cap(c)}</option>`).join('')}</select></label>`).join('')
   +`<label>Weapon<select data-s="weapon"><option value="">None</option>${Object.keys(WEAPONS).map(w=>`<option value="${w}">${cap(w)}</option>`).join('')}</select></label>`;
 function syncGear(){for(const el of slotsEl.querySelectorAll('select'))el.value=hero.gear[el.dataset.s]||'';
   for(const b of outfits.children){const g=outfitGear(b.dataset.o);b.classList.toggle('on',Object.keys(g).every(k=>(g[k]||null)===(hero.gear[k]||null)));}}
 outfits.addEventListener('click',e=>{const o=e.target.dataset.o;if(!o)return;hero.gear=outfitGear(o);syncGear();});
 slotsEl.addEventListener('change',e=>{hero.gear[e.target.dataset.s]=e.target.value||null;syncGear();});
 syncGear();
+const FIT_SCALE=.9,fitui=document.getElementById('fitui'),fiton=document.getElementById('fiton'),fitslots=document.getElementById('fitslots'),fitmsg=document.getElementById('fitmsg');
+fitslots.innerHTML=SLOTS.map(sl=>`<button data-sl="${sl}">${cap(sl)}</button>`).join('');
+const syncFitSlots=()=>{for(const b of fitslots.children)b.classList.toggle('on',b.dataset.sl===fitS.slot);fitRead();};
+fiton.addEventListener('click',()=>{fitS.on=!fitS.on;fiton.classList.toggle('on',fitS.on);fitui.hidden=!fitS.on;hero.inPlace=false;walkBtn.classList.remove('on');syncFitSlots();});
+fitslots.addEventListener('click',e=>{if(e.target.dataset.sl){fitS.slot=e.target.dataset.sl;syncFitSlots();}});
+fitui.addEventListener('click',e=>{const k=e.target.dataset.k;if(!k)return;const t=fitTarget();if(!t.fit)return;
+  if(k==='s-')t.fit.s=r2((t.fit.s||1)*.97);if(k==='s+')t.fit.s=r2((t.fit.s||1)*1.03);
+  if(k==='r-')t.fit.rot=r2((t.fit.rot||0)-.05);if(k==='r+')t.fit.rot=r2((t.fit.rot||0)+.05);
+  if(k==='reset'){const o=GEAR_FILE[t.f][t.cls][fitS.slot];for(const key of Object.keys(t.fit))delete t.fit[key];Object.assign(t.fit,clone(o));}
+  saveFit();});
+const rigJSON=()=>'{\n'+Object.keys(GEAR_FIT).map(f=>' "'+f+'": {\n'+Object.keys(GEAR_FIT[f]).map(c=>'  "'+c+'": '+JSON.stringify(GEAR_FIT[f][c])).join(',\n')+'\n }').join(',\n')+'\n}\n';
+document.getElementById('fitcopy').addEventListener('click',()=>{const t=rigJSON();
+  (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>{fitmsg.textContent='Copied. Paste it to Claude, or save it over assets/gear/rig.json.';},()=>{fitmsg.textContent='Copy was blocked here; select the text below.';fitmsg.insertAdjacentHTML('afterend','<textarea style="width:100%;height:160px;margin-top:8px;font:12px monospace" readonly></textarea>');fitmsg.nextElementSibling.value=t;});});
+document.getElementById('fitclear').addEventListener('click',()=>{GEAR_FIT=clone(GEAR_FILE);try{localStorage.removeItem(FIT_KEY);}catch(e){}saveFit();fitmsg.textContent='Back to the saved fit.';});
+for(const el of [outfits,slotsEl,document.getElementById('faces')])el.addEventListener('click',()=>setTimeout(fitRead));
+slotsEl.addEventListener('change',()=>setTimeout(fitRead));
 const faces=document.getElementById('faces');
 faces.innerHTML=['front','back','side','left'].map(f=>`<button data-f="${f}">${f[0].toUpperCase()+f.slice(1)}</button>`).join('');
 faces.addEventListener('click',e=>{const f=e.target.dataset.f;if(f)hero.facing=f;});
@@ -328,6 +353,7 @@ function frame(now){
   let [mx,my]=readPad();
   mx+=(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0);
   my+=(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-(keys.has('KeyW')||keys.has('ArrowUp')?1:0);
+  if(fitS.on){mx=my=0;hero.tx=null;}
   if(hero.tx!==null){const dx=hero.tx-hero.x,dy=hero.ty-hero.y,d=Math.hypot(dx,dy);if(d>8){mx=dx/d;my=dy/d;}}
   const m=Math.hypot(mx,my);if(m>1){mx/=m;my/=m;}
   hero.moving=m>.15||hero.inPlace;
@@ -338,16 +364,18 @@ function frame(now){
   if(src['front-body']){
     drawRoom();
     const S=skin(fur[0],fur[1]);
-    drawHamster(S,hero.x,hero.y,.62,hero,time);
+    if(fitS.on){const t=fitTarget();HL=t.f+'/'+fitS.slot+'/'+t.cls;drawHamster(S,480,420,FIT_SCALE,{...hero,gear:{...hero.gear,weapon:null}},time);HL=null;}
+    else drawHamster(S,hero.x,hero.y,.62,hero,time);
     drawFx(dt);
     LINEUP.forEach((pi,i)=>{const p=PRESETS[pi],s=skin(p[1],p[2]);const c=CLASSES[i];const at=(time+i*.6)%2.4;drawHamster(s,560+i*90,522,40/245,{facing:'front',phase:time*11+i,moving:true,gear:outfitGear(c),act:at<.3?'attack':null,actT:at},time+i);});
     drawHamster(S,140,522,40/245,{facing:'front',phase:0,moving:false,gear:hero.gear},time);
   }
   requestAnimationFrame(frame);
 }
-const loadGear=()=>Promise.all([fetch('assets/gear/front/parts.json').then(r=>r.json()),fetch('assets/gear/parts.json').then(r=>r.json())]).then(([fm,bm])=>{
+const loadGear=()=>Promise.all([fetch('assets/gear/front/parts.json').then(r=>r.json()),fetch('assets/gear/parts.json').then(r=>r.json()),fetch('assets/gear/rig.json').then(r=>r.json())]).then(([fm,bm,rig])=>{
+  GEAR_FILE=rig;GEAR_FIT=clone(rig);try{const mine=JSON.parse(localStorage.getItem(FIT_KEY)||'null');if(mine&&mine.front&&mine.back&&mine.side)GEAR_FIT=mine;}catch(e){}
   GSC.front=fm._scale||1;GSC.back=bm._scale_back||1;GSC.side=bm._scale_side||1;
-  const keys=[];for(const fc of ['front','back','side'])for(const c of CLASSES)for(const sl of SLOTS)if(GEAR_FIT[fc][c][sl])keys.push(fc+'/'+c+'-'+sl);
+  const keys=[];for(const fc of ['front','back','side'])for(const c of CLASSES)for(const sl of SLOTS)if(HAS(c,sl))keys.push(fc+'/'+c+'-'+sl);
   return Promise.all(keys.map(k=>new Promise(ok=>{const i=new Image();i.onload=()=>{G[k]=i;ok();};i.onerror=ok;i.src='assets/gear/'+k+'.png';})));}).catch(()=>{});
 const loadWeapons=()=>fetch('assets/gear/weapons/parts.json').then(r=>r.json()).then(m=>{WS=m._scale||1;return Promise.all(Object.keys(WEAPONS).map(w=>new Promise(ok=>{const i=new Image();i.onload=()=>{WIMG['weapons-'+w]=i;ok();};i.onerror=ok;i.src='assets/gear/weapons/weapons-'+w+'.png';})));}).catch(()=>{});
 Promise.all(NAMES.map(load).concat([loadGear(),loadWeapons()])).then(()=>{setFur(fur[0],fur[1]);requestAnimationFrame(frame);}).catch(()=>{stage.insertAdjacentHTML('beforeend','<p style="position:absolute;inset:0;display:grid;place-items:center;margin:0">Could not load assets/hamster/*.png</p>');});

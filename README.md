@@ -11,3 +11,5 @@ iPads with controllers, up to 4 players.
 - `TODO.yml`: what art to draw next, in order, with status.
 - `art/SPEC.md`: how the art is drawn and why hamsters are a cutout rig.
 - `art/raw/`: generated images, committed untouched.
+- `assets/gear/rig.json`: where each hat, shirt, back item and shoe sits on the body, per facing. Edit it
+  in rig.html's Fit mode, then "Copy rig JSON" and save it over this file.
