@@ -239,12 +239,13 @@ function drawHamster(S,x,y,scale,st,t){
   // ---- behind the body
   if(f==='side'){
     part(footImg,R.backFoot[0]+Math.cos(ph)*(walking?16:0)+(shoe?14:0)+sx,R.backFoot[1]-lift(1)-(shoe?8:0)+sy,{dark:true,s:footS*.92});
+    if(wornShoes)wornShoe(f,gear.shoes,1,R.backFoot[0]+Math.cos(ph)*(walking?16:0),R.backFoot[1]-lift(1));
     part(S['side-paw'],R.backPaw[0]+(walking?-Math.sin(ph)*10:0)+thrust*10,R.backPaw[1]-bob,{dark:true,s:PS});
     if(shoe)part(shoe,R.feet[0][0]+18-Math.cos(ph)*(walking?16:0)+sx,R.feet[0][1]-lift(0)-8+sy,{s:footS});
     backItem();
   }
   if(f==='back'){
-    R.feet.forEach(([px,py],i)=>part(footImg,px+(i?sx:-sx),py-lift(i)*.6+(shoe?-6:0)+sy,{flipX:i===0,s:footS*(shoe?1:.85)}));
+    R.feet.forEach(([px,py],i)=>{part(footImg,px+(i?sx:-sx),py-lift(i)*.6+(shoe?-6:0)+sy,{flipX:i===0,s:footS*(shoe?1:.85)});if(wornShoes)wornShoe(f,gear.shoes,i,px,py-lift(i)*.6);});
     if(wpn)drawWeapon(wpn,R.paws[1][0]-14,R.paws[1][1]-bob,wAng,recoil);
     R.paws.forEach(([px,py],i)=>part(S['back-paw'],px,py-bob+(walking?Math.sin(ph+i*Math.PI)*8:0),{flipX:i===0,dark:true,s:PS}));
   }
@@ -259,6 +260,7 @@ function drawHamster(S,x,y,scale,st,t){
   if(f==='back'){backItem();hat();}
   if(f==='side'){
     if(!shoe)part(S['side-foot'],R.feet[0][0]-Math.cos(ph)*(walking?16:0),R.feet[0][1]-lift(0),{s:FS});
+    if(wornShoes)wornShoe(f,gear.shoes,0,R.feet[0][0]-Math.cos(ph)*(walking?16:0),R.feet[0][1]-lift(0));
     hat();
     const hx=R.paws[0][0]+thrust*46+(walking?Math.sin(ph)*10:0),hy=R.paws[0][1]-bob-thrust*6;
     if(wpn)drawWeapon(wpn,hx,hy,wAng,recoil);
@@ -387,6 +389,7 @@ const WORN={},WIMG2={};
 const loadWorn=()=>Promise.all(['front','back','side'].map(fc=>fetch('assets/gear/worn/'+fc+'.json').then(r=>r.ok?r.json():{}).then(m=>{WORN[fc]=m;
   return Promise.all(Object.keys(m).map(k=>new Promise(ok=>{const i=new Image();i.onload=()=>{WIMG2[fc+'/'+k]=i;ok();};i.onerror=ok;i.src='assets/gear/worn/'+fc+'/'+k+'.png';})));}).catch(()=>{WORN[fc]={};})));
 const wornHas=(f,cls,slot)=>!!(cls&&WORN[f]&&Object.keys(WORN[f]).some(k=>k===cls+'-'+slot||k.startsWith(cls+'-'+slot+'-')));
+function wornShoe(f,cls,i,x,y){const k=cls+'-shoes-'+i,m=WORN[f]&&WORN[f][k],im=WIMG2[f+'/'+k];if(m&&im)ctx.drawImage(im,x+m.x,y+m.y);}
 function wornDraw(f,cls,slot){const k=cls+'-'+slot,m=WORN[f]&&WORN[f][k],im=WIMG2[f+'/'+k];if(m&&im)ctx.drawImage(im,m.x,m.y);}
 const loadWeapons=()=>fetch('assets/gear/weapons/parts.json').then(r=>r.json()).then(m=>{WS=m._scale||1;return Promise.all(Object.keys(WEAPONS).map(w=>new Promise(ok=>{const i=new Image();i.onload=()=>{WIMG['weapons-'+w]=i;ok();};i.onerror=ok;i.src='assets/gear/weapons/weapons-'+w+'.png';})));}).catch(()=>{});
 Promise.all(NAMES.map(load).concat([loadGear(),loadWeapons(),loadWorn()])).then(()=>{setFur(fur[0],fur[1]);requestAnimationFrame(frame);}).catch(()=>{stage.insertAdjacentHTML('beforeend','<p style="position:absolute;inset:0;display:grid;place-items:center;margin:0">Could not load assets/hamster/*.png</p>');});

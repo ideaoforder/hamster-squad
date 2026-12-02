@@ -1,0 +1,86 @@
+{
+ "knight-hat": {
+  "x": -125,
+  "y": -316
+ },
+ "knight-shirt": {
+  "x": -137,
+  "y": -115
+ },
+ "knight-back": {
+  "x": -139,
+  "y": -115
+ },
+ "knight-shoes-0": {
+  "x": -38,
+  "y": -8,
+  "foot": 0
+ },
+ "knight-shoes-1": {
+  "x": -23,
+  "y": -12,
+  "foot": 1
+ },
+ "sorcerer-hat": {
+  "x": -143,
+  "y": -312
+ },
+ "sorcerer-shirt": {
+  "x": -125,
+  "y": -111
+ },
+ "sorcerer-shoes-0": {
+  "x": -43,
+  "y": -8,
+  "foot": 0
+ },
+ "sorcerer-shoes-1": {
+  "x": -27,
+  "y": -10,
+  "foot": 1
+ },
+ "archer-hat": {
+  "x": -132,
+  "y": -277
+ },
+ "archer-shirt": {
+  "x": -123,
+  "y": -99
+ },
+ "archer-back": {
+  "x": -112,
+  "y": -180
+ },
+ "archer-shoes-0": {
+  "x": -45,
+  "y": -10,
+  "foot": 0
+ },
+ "archer-shoes-1": {
+  "x": -27,
+  "y": -8,
+  "foot": 1
+ },
+ "barbarian-hat": {
+  "x": -132,
+  "y": -253
+ },
+ "barbarian-shirt": {
+  "x": -136,
+  "y": -111
+ },
+ "barbarian-back": {
+  "x": -136,
+  "y": -126
+ },
+ "barbarian-shoes-0": {
+  "x": -43,
+  "y": -10,
+  "foot": 0
+ },
+ "barbarian-shoes-1": {
+  "x": -27,
+  "y": -10,
+  "foot": 1
+ }
+}

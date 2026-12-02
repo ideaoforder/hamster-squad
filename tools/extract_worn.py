@@ -62,19 +62,23 @@ cell_of = lambda r, c: O[round(r * ch):round(r * ch) + int(ch), round(c * cw):ro
 # generators redraw the hamster, so the sheet's own plain one is the reference, not the template.
 ref = cell_of(CLASSES.index('sorcerer'), SLOTS.index('back'))
 ref_fg = bgdist(ref) > 90
+# keep only the hamster itself: uneven grids let neighbouring hamsters' ears poke into a cell
+lab, n = ndi.label(ndi.binary_closing(ref_fg, iterations=2))
+ref_fg &= lab == 1 + np.argmax(ndi.sum(ref_fg, lab, range(1, n + 1)))
 P_rgb, P_a = ref, ref_fg.astype(float)
 P_fur, P_dark = fur(ref) & ref_fg, dark(ref) & ref_fg
 
-# Sheet hamster -> rig hamster: match the silhouettes' boxes (width sets the scale).
+# Sheet hamster -> rig hamster: match the silhouettes' heights (paws can stick out sideways by
+# different amounts, so widths are less reliable), feet on the same line, centres lined up.
 ys, xs = np.nonzero(ref_fg)
 sx0, sx1, sy0, sy1 = xs.min(), xs.max() + 1, ys.min(), ys.max() + 1
 rig_a = np.asarray(hamster(facing))[..., 3] > 128
 ys, xs = np.nonzero(rig_a)
 rx0, rx1, ry0, ry1 = xs.min(), xs.max() + 1, ys.min(), ys.max() + 1
-K = (rx1 - rx0) / (sx1 - sx0)
-print(f'sheet hamster is {1 / K:.2f}x the rig hamster (height ratio {(ry1 - ry0) / (sy1 - sy0) / K:.2f}, 1.00 = same shape)')
-SAX = sx0 + (ANCHOR[0] - rx0) / K   # the rig's body anchor, in sheet-cell pixels
-SAY = sy1 - (ry1 - ANCHOR[1]) / K   # (bottoms lined up: feet on the same line)
+K = (ry1 - ry0) / (sy1 - sy0)
+print(f'sheet hamster is {1 / K:.2f}x the rig hamster (width ratio {(rx1 - rx0) / (sx1 - sx0) / K:.2f}, 1.00 = same shape)')
+SAX = (sx0 + sx1) / 2 + (ANCHOR[0] - (rx0 + rx1) / 2) / K   # the rig's body anchor, in sheet-cell pixels
+SAY = sy1 - (ry1 - ANCHOR[1]) / K
 
 
 def shift(a, dx, dy):
@@ -99,6 +103,7 @@ for r, cls in enumerate(CLASSES):
                     if sc > best:
                         best, bdx, bdy = sc, dx, dy
         pa, prgb = shift(P_a, bdx, bdy), shift(P_rgb, bdx, bdy)
+        fg &= ndi.binary_dilation(pa > .5, iterations=int(.35 * (sy1 - sy0)))   # drop neighbours' bits
         pdark = shift(P_dark, bdx, bdy)
         changed = np.abs(cell - prgb).sum(-1) > 90
         # new colour: not background, not outline, and either outside the plain hamster or clearly
@@ -125,6 +130,23 @@ for r, cls in enumerate(CLASSES):
         if mask.sum() < 80:
             print(f'{facing}/{cls}-{slot}: nothing found')
             continue
+        if facing == 'side' and slot == 'hat':
+            # side-view hats get drawn with the ear poking through; fill those holes with the hat's
+            # nearest colour so the rig's own ear stays tucked under the hat
+            holes = ndi.binary_fill_holes(mask) & ~mask
+            lab, n = ndi.label(holes)
+            cell = cell.copy()
+            for k in range(1, n + 1):   # each hole gets the main colour of the hat around it
+                hole = lab == k
+                # take in the drawn ear's outline too, but never the hat's own outer edge
+                hole = ndi.binary_dilation(hole, iterations=4) & (ndi.binary_erosion(mask | holes, iterations=5) | hole)
+                ring = ndi.binary_dilation(hole, iterations=10) & mask & ~hole & ~dark(cell)
+                h_, s_, _ = hsv(cell)
+                ring &= ~(((h_ > 320) | (h_ < 15)) & (s_ > .2))   # not the ear's pink
+                if ring.any():
+                    cell[hole] = np.median(cell[ring], axis=0)
+                holes |= hole
+            mask = mask | holes
         # alpha: solid inside, soft against the background at the edge
         alpha = np.where(pa > .5, 1.0, np.clip((bgdist(cell) - 60) / 180, 0, 1)) * mask
         safe = np.maximum(alpha, 1e-3)[..., None]

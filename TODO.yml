@@ -124,7 +124,7 @@ tasks:
       - "Side view drawn facing right as asked. The game mirrors it for left."
 
   - id: worn-gear
-    status: in_progress
+    status: done
     stop_after: true
     files: [art/raw/worn-front.png, art/raw/worn-back.png, art/raw/worn-side.png]
     templates: [art/templates/wear-front.png, art/templates/wear-back.png, art/templates/wear-side.png]
@@ -147,7 +147,10 @@ tasks:
     notes:
       - "front: delivered (1254x1254), committed untouched. The hamsters were redrawn at 0.72x, but identically in every cell, so tools/extract_worn.py compares each cell with the plain sorcerer/back cell and scales the pieces onto the rig hamster. All 19 pieces cut and placed with no hand-fitting."
       - "front: some stray whisker/outline bits come along where a cell's hamster differs from the plain one. Fine for now."
-      - "Next: back and side sheets in the same way (wear-back.png, wear-side.png templates)." 
+      - "back + side: three tries delivered. Used the second (art/raw/worn-back-side.png, both grids in one image; worn-back.png and worn-side.png are its two halves, cropped by Claude). The third was crisper but changed the knight's armour to blue; the first was blurrier with a different barbarian helmet."
+      - "back + side: grids were unevenly spaced, so neighbouring hamsters' ears poked into cells; the extractor now keeps only the hamster in each cell and matches scale by height."
+      - "side: hats were drawn with the ear poking through them; the extractor fills those holes with the hat's colour."
+      - "Sheets come out small (hamsters about 0.55-0.75x the rig), so pieces are upscaled and a little soft. Bigger cells next time would help." 
 
   - id: humans
     status: todo
