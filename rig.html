@@ -387,8 +387,12 @@ const loadGear=()=>Promise.all([fetch('assets/gear/front/parts.json').then(r=>r.
 // Worn gear: pieces drawn on the hamster and cut out by tools/extract_worn.py, each with its
 // offset from the body's bottom centre (or from its foot, for shoes). Used where present.
 const WORN={},WIMG2={};
-const loadWorn=()=>Promise.all(['front','back','side'].map(fc=>fetch('assets/gear/worn/'+fc+'.json').then(r=>r.ok?r.json():{}).then(m=>{WORN[fc]=m;
-  return Promise.all(Object.keys(m).map(k=>new Promise(ok=>{const i=new Image();i.onload=()=>{WIMG2[fc+'/'+k]=i;ok();};i.onerror=ok;i.src='assets/gear/worn/'+fc+'/'+k+'.png';})));}).catch(()=>{WORN[fc]={};})));
+// Hand nudges on top of the extracted offsets (assets/gear/worn/adjust.json), kept separate so a
+// re-cut never loses them: {"side/sorcerer-hat": {"dx": 0, "dy": 26}}.
+let ADJ={};
+const loadWorn=()=>fetch('assets/gear/worn/adjust.json').then(r=>r.ok?r.json():{}).catch(()=>({})).then(a=>{ADJ=a;}).then(()=>Promise.all(['front','back','side'].map(fc=>fetch('assets/gear/worn/'+fc+'.json').then(r=>r.ok?r.json():{}).then(m=>{
+  for(const k in m){const d=ADJ[fc+'/'+k];if(d){m[k].x+=d.dx||0;m[k].y+=d.dy||0;}}WORN[fc]=m;
+  return Promise.all(Object.keys(m).map(k=>new Promise(ok=>{const i=new Image();i.onload=()=>{WIMG2[fc+'/'+k]=i;ok();};i.onerror=ok;i.src='assets/gear/worn/'+fc+'/'+k+'.png';})));}).catch(()=>{WORN[fc]={};}))));
 const wornHas=(f,cls,slot)=>!!(cls&&WORN[f]&&Object.keys(WORN[f]).some(k=>k===cls+'-'+slot||k.startsWith(cls+'-'+slot+'-')));
 function wornShoe(f,cls,i,x,y){const k=cls+'-shoes-'+i,m=WORN[f]&&WORN[f][k],im=WIMG2[f+'/'+k];if(m&&im)ctx.drawImage(im,x+m.x,y+m.y);}
 function wornDraw(f,cls,slot){const k=cls+'-'+slot,m=WORN[f]&&WORN[f][k],im=WIMG2[f+'/'+k];if(m&&im)ctx.drawImage(im,m.x,m.y);}
