@@ -69,7 +69,7 @@ select{min-height:44px;font:16px system-ui,sans-serif;border-radius:10px;border:
 </main>
 <script>
 {
-const W=960,H=540,stage=document.getElementById('stage'),cv=document.getElementById('c'),ctx=cv.getContext('2d');
+let ctx;const W=960,H=540,stage=document.getElementById('stage'),cv=document.getElementById('c');ctx=cv.getContext('2d');
 const NAMES=['front-body','front-body-blink','front-body-shout','front-body-hurt','front-paw','front-foot','back-body','back-paw','back-foot','side-body','side-body-blink','side-body-shout','side-body-hurt','side-paw','side-foot'];
 const PRESETS=[['Golden','#eda048','#fcecc4'],['Cinnamon','#c8703a','#f7dec2'],['Grey','#9c9aa4','#f1efec'],['Chocolate','#7b4f35','#ead5bb'],['Snow','#f2eee6','#ffffff'],['Panda','#3f3b3d','#f4f1ea'],['Mint','#7fd6b4','#e8fff6'],['Bubblegum','#f59ac8','#ffe6f3']];
 function resize(){const r=stage.getBoundingClientRect(),d=devicePixelRatio||1;cv.width=Math.round(r.width*d);cv.height=Math.round(r.height*d);ctx.setTransform(cv.width/W,0,0,cv.height/H,0,0);}
@@ -119,10 +119,10 @@ const PS=RIG.pawScale,FS=RIG.footScale;
 // This table is the rig data the game will load; tune numbers here.
 const CLASSES=['knight','sorcerer','archer','barbarian'];
 const GEAR_FIT={
-  knight:   {hat:{y:-150,s:.92},shirt:{y:8,s:.68},back:{y:-6,s:1.02},shoes:{s:.72}},
-  sorcerer: {hat:{y:-196,s:.86},shirt:{y:8,s:.68},shoes:{s:.72}},
-  archer:   {hat:{y:-48,s:.98,lining:true},shirt:{y:8,s:.68},back:{x:78,y:-120,s:.86,rot:.35},shoes:{s:.72}},
-  barbarian:{hat:{y:-176,s:.9},shirt:{y:10,s:.7},back:{y:-2,s:1.06},shoes:{s:.72}},
+  knight:   {hat:{y:-150,s:.92},shirt:{y:26,s:.78},back:{y:-6,s:1.02},shoes:{s:.72}},
+  sorcerer: {hat:{y:-196,s:.86},shirt:{y:26,s:.78},shoes:{s:.72}},
+  archer:   {hat:{y:-48,s:.98,lining:true},shirt:{y:26,s:.78},back:{x:78,y:-120,s:.86,rot:.35},shoes:{s:.72}},
+  barbarian:{hat:{y:-176,s:.9},shirt:{y:26,s:.78},back:{y:-2,s:1.06},shoes:{s:.72}},
 };
 const G={};let GS=1;
 function splitLining(im){
@@ -132,6 +132,16 @@ function splitLining(im){
   for(let i=0;i<d.data.length;i+=4){const[h,,v]=rgb2hsv(d.data[i],d.data[i+1],d.data[i+2]);
     if(d.data[i+3]&&h>=65&&h<=160&&v<.42){for(let k=0;k<4;k++)di.data[i+k]=d.data[i+k];d.data[i+3]=0;}}
   xo.putImageData(d,0,0);xi.putImageData(di,0,0);return{inner,outer};
+}
+// A shirt is clipped to the body's outline so it wraps the round body; cached per shirt.
+const shirtCache={};
+function maskedShirt(cls){
+  if(shirtCache[cls])return shirtCache[cls];
+  const b=src['front-body'],c=document.createElement('canvas');c.width=b.width;c.height=b.height;
+  const x=c.getContext('2d'),saved=ctx;
+  x.translate(b.width/2,b.height-6);ctx=x;gearDraw('shirt',cls);ctx=saved;
+  x.setTransform(1,0,0,1,0,0);x.globalCompositeOperation='destination-in';x.drawImage(b,0,0);
+  return shirtCache[cls]=c;
 }
 function gearDraw(slot,cls,layer){
   const fit=GEAR_FIT[cls]&&GEAR_FIT[cls][slot];let im=G[cls+'-'+slot];if(!im||!fit)return;
@@ -153,9 +163,11 @@ function drawHamster(S,x,y,scale,st,t){
   if(f!=='back'){if(act==='attack')body+='-shout';else if(act==='hurt')body+='-hurt';else if(t%3.3<.13)body+='-blink';}
   ctx.save();ctx.translate(x+shakeX*scale,y);ctx.scale(scale*(flip?-1:1),scale);
   ctx.fillStyle='rgba(0,0,0,.3)';ctx.beginPath();ctx.ellipse(0,0,118,30,0,0,Math.PI*2);ctx.fill();
+  const shoe=gear.shoes&&G[gear.shoes+'-shoes'],sfs=shoe?GS*GEAR_FIT[gear.shoes].shoes.s:FS;
   // behind the body
   if(f==='side'){part(gear.shoes&&G[gear.shoes+'-shoes']||S['side-foot'],R.backFoot[0]+Math.cos(ph)*(walking?16:0),R.backFoot[1]-lift(1)-(gear.shoes?10:0),{dark:true,s:(gear.shoes?GS*GEAR_FIT[gear.shoes].shoes.s:FS)*.92});
     part(S['side-paw'],R.backPaw[0]+(walking?-Math.sin(ph)*10:0)+thrust*10,R.backPaw[1]-bob,{dark:true,s:PS});}
+  if(f==='side'&&shoe)part(shoe,R.feet[0][0]+18-Math.cos(ph)*(walking?16:0),R.feet[0][1]-lift(0)-8,{s:sfs});
   if(R.feetBehind)R.feet.forEach(([px,py],i)=>part(S[f+'-foot'],px,py-lift(i)*.6,{flipX:i===0,s:FS*.85}));
   if(R.pawsBehind)R.paws.forEach(([px,py],i)=>part(S[f+'-paw'],px,py-bob+(walking?Math.sin(ph+i*Math.PI)*8:0),{flipX:i===0,dark:true,s:PS}));
   // body, squashed from its feet
@@ -165,12 +177,12 @@ function drawHamster(S,x,y,scale,st,t){
   if(f==='front'&&gear.hat)gearDraw('hat',gear.hat,'inner');
   const b=S[body];ctx.drawImage(b,-b.width/2,-b.height+6);ctx.restore();
   // in front
-  const shoe=gear.shoes&&G[gear.shoes+'-shoes'],sideFoot=shoe||S['side-foot'],sfs=shoe?GS*GEAR_FIT[gear.shoes].shoes.s:FS;
-  if(f==='side'){part(sideFoot,R.feet[0][0]-Math.cos(ph)*(walking?16:0),R.feet[0][1]-lift(0)-(shoe?10:0),{s:sfs});
+  if(f==='side'&&!shoe){part(S['side-foot'],R.feet[0][0]-Math.cos(ph)*(walking?16:0),R.feet[0][1]-lift(0),{s:FS});}
+  if(f==='side'){
     part(S['side-paw'],R.paws[0][0]+thrust*46+(walking?Math.sin(ph)*10:0),R.paws[0][1]-bob-thrust*6,{rot:-thrust*.5,s:PS});}
   else{
+    if(f==='front'&&gear.shirt&&G[gear.shirt+'-shirt']){bodyT();const m=maskedShirt(gear.shirt);ctx.drawImage(m,-m.width/2,-m.height+6);ctx.restore();}
     if(!R.feetBehind)R.feet.forEach(([px,py],i)=>part(S[f+'-foot'],px,py-lift(i),{flipX:i===0,s:FS}));
-    if(f==='front'&&gear.shirt){bodyT();gearDraw('shirt',gear.shirt);ctx.restore();}
     if(!R.pawsBehind)R.paws.forEach(([px,py],i)=>part(S[f+'-paw'],px+(i?1:-1)*thrust*10,py-bob+(walking?Math.sin(ph+i*Math.PI)*8:0)-thrust*40,{flipX:i===0,s:PS}));
     if(f==='front'&&gear.hat){bodyT();gearDraw('hat',gear.hat);ctx.restore();}
   }
