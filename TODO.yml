@@ -64,7 +64,7 @@ tasks:
       - "Checked in rig.html: walk cycle, blink, shout, hurt, all three facings and fur swaps all work."
 
   - id: class-gear-front
-    status: todo
+    status: done
     stop_after: true
     file: art/raw/gear-front.png
     what: >
@@ -80,7 +80,12 @@ tasks:
         sprites: [reference-body, hat: "green hood with a short point", shirt: "green tunic with a brown belt", back: "brown quiver with green-fletched arrows", shoes: "brown boot"]
       - name: barbarian
         sprites: [reference-body, hat: "grey horned helmet with cream horns", shirt: "brown fur vest with a leather strap", back: "shaggy brown fur cloak", shoes: "wrapped leather boot"]
-    notes: []
+    notes:
+      - "Delivered in chat, committed untouched by Claude (1122x1402). All 19 pieces cut cleanly. Looks great on the rig."
+      - "Drawn at 0.83x the base hamster (reference bodies about 200 px wide, not 245). The reference body in each row made that easy to correct, so keep including it."
+      - "The archer hood's inside was filled with dark green, which hid the face. The game now draws dark lining pixels behind the head, so no redraw, but next time leave the face opening empty (background)."
+      - "The shoes were drawn in side view (toe pointing right). They are used for the side facing. Front-facing shoes are added to class-gear-back-side."
+      - "Shirts are drawn taller than the hamster's belly; the game shrinks them to about 70% so they stop below the mouth. Next time, keep shirts no taller than the cream belly area of the reference body." 
 
   - id: weapons
     status: todo
@@ -98,9 +103,13 @@ tasks:
     status: todo
     file: art/raw/gear-back-side.png
     what: >
-      The same four outfits from class-gear-front, for the back and side facings. Must match the
-      front pieces exactly in colours and details. Two images are fine (gear-back.png, gear-side.png).
+      The same four outfits from class-gear-front, for the back and side facings, plus the front-facing
+      shoes that class-gear-front drew in side view. Must match the front pieces exactly in colours and
+      details. Start every row with a plain base body in that facing, at the size of the approved base
+      hamster (front body about 245 px wide). Three images are fine (gear-back.png, gear-side.png, shoes-front.png).
     rows:
+      - name: shoes-front
+        sprites: [reference-body, knight: "steel boot seen from the front, toe toward the camera", sorcerer: "curled purple slipper from the front", archer: "brown boot from the front", barbarian: "wrapped leather boot from the front"]
       - name: knight-back
         sprites: [reference-body-back, hat, shirt, back, shoes]
       - name: sorcerer-back

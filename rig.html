@@ -33,6 +33,9 @@ input[type=color]{width:44px;height:36px;border:0;background:none;padding:0;curs
 .btns{display:flex;flex-wrap:wrap;gap:8px}
 .btns button{min-height:44px;padding:0 16px;border-radius:10px;border:0;background:#3a3047;color:var(--ink);font:600 15px system-ui,sans-serif;cursor:pointer}
 .btns button.on{background:var(--acc);color:#1a1222}
+.slots{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin-top:10px}
+.slots label{display:grid;gap:4px;color:var(--dim);font-size:13px}
+select{min-height:44px;font:16px system-ui,sans-serif;border-radius:10px;border:0;background:#3a3047;color:var(--ink);padding:0 10px}
 .note{color:var(--dim);font-size:14px;margin:12px 0 0}
 </style>
 </head>
@@ -55,11 +58,14 @@ input[type=color]{width:44px;height:36px;border:0;background:none;padding:0;curs
     <div class="btns">
       <button id="atk">Attack</button><button id="hurt">Hurt</button><button id="walk">Walk in place</button>
     </div>
+    <h2 style="margin-top:16px">Outfit</h2>
+    <div class="btns" id="outfits"></div>
+    <div class="slots" id="slots"></div>
     <h2 style="margin-top:16px">Facing</h2>
     <div class="btns" id="faces"></div>
   </section>
 </div>
-<p class="note">Built from <code>art/raw/hamster-base.png</code>: one body per facing and expression, plus paws and feet the game moves in code. Gear comes next.</p>
+<p class="note">Built from <code>art/raw/hamster-base.png</code>: one body per facing and expression, plus paws and feet the game moves in code. Front-facing gear is in; back and side gear (and front-facing shoes) are next. Shoes show in the side view for now.</p>
 </main>
 <script>
 {
@@ -107,7 +113,34 @@ function part(img,x,y,opt={}){
   ctx.drawImage(img,-img.width/2,-img.height/2);ctx.restore();
 }
 const PS=RIG.pawScale,FS=RIG.footScale;
+// ---------- gear ----------
+// Front-facing gear, placed in base-body pixels from the body's bottom centre (body spans y -259..6).
+// y is where the piece's bottom edge sits; s scales it on top of the sheet's own correction (_scale).
+// This table is the rig data the game will load; tune numbers here.
+const CLASSES=['knight','sorcerer','archer','barbarian'];
+const GEAR_FIT={
+  knight:   {hat:{y:-150,s:.92},shirt:{y:8,s:.68},back:{y:-6,s:1.02},shoes:{s:.72}},
+  sorcerer: {hat:{y:-196,s:.86},shirt:{y:8,s:.68},shoes:{s:.72}},
+  archer:   {hat:{y:-48,s:.98,lining:true},shirt:{y:8,s:.68},back:{x:78,y:-120,s:.86,rot:.35},shoes:{s:.72}},
+  barbarian:{hat:{y:-176,s:.9},shirt:{y:10,s:.7},back:{y:-2,s:1.06},shoes:{s:.72}},
+};
+const G={};let GS=1;
+function splitLining(im){
+  const mk=()=>{const c=document.createElement('canvas');c.width=im.width;c.height=im.height;return c;};
+  const inner=mk(),outer=mk(),xi=inner.getContext('2d'),xo=outer.getContext('2d');
+  xo.drawImage(im,0,0);const d=xo.getImageData(0,0,im.width,im.height),di=xi.createImageData(im.width,im.height);
+  for(let i=0;i<d.data.length;i+=4){const[h,,v]=rgb2hsv(d.data[i],d.data[i+1],d.data[i+2]);
+    if(d.data[i+3]&&h>=65&&h<=160&&v<.42){for(let k=0;k<4;k++)di.data[i+k]=d.data[i+k];d.data[i+3]=0;}}
+  xo.putImageData(d,0,0);xi.putImageData(di,0,0);return{inner,outer};
+}
+function gearDraw(slot,cls,layer){
+  const fit=GEAR_FIT[cls]&&GEAR_FIT[cls][slot];let im=G[cls+'-'+slot];if(!im||!fit)return;
+  if(fit.lining){im.split=im.split||splitLining(im);im=layer==='inner'?im.split.inner:im.split.outer;}else if(layer==='inner')return;
+  const k=GS*(fit.s||1),w=im.width*k,h=im.height*k;
+  ctx.save();ctx.translate(fit.x||0,fit.y);if(fit.rot)ctx.rotate(fit.rot);ctx.drawImage(im,-w/2,-h,w,h);ctx.restore();
+}
 function drawHamster(S,x,y,scale,st,t){
+  const gear=st.gear||{};
   const f=st.facing==='left'?'side':st.facing,flip=st.facing==='left',R=RIG[f];
   const ph=st.phase,walking=st.moving;
   const lift=k=>walking?Math.max(0,Math.sin(ph+k*Math.PI))*22:0;
@@ -121,26 +154,32 @@ function drawHamster(S,x,y,scale,st,t){
   ctx.save();ctx.translate(x+shakeX*scale,y);ctx.scale(scale*(flip?-1:1),scale);
   ctx.fillStyle='rgba(0,0,0,.3)';ctx.beginPath();ctx.ellipse(0,0,118,30,0,0,Math.PI*2);ctx.fill();
   // behind the body
-  if(f==='side'){part(S['side-foot'],R.backFoot[0]+Math.cos(ph)*(walking?16:0),R.backFoot[1]-lift(1),{dark:true,s:FS*.92});
+  if(f==='side'){part(gear.shoes&&G[gear.shoes+'-shoes']||S['side-foot'],R.backFoot[0]+Math.cos(ph)*(walking?16:0),R.backFoot[1]-lift(1)-(gear.shoes?10:0),{dark:true,s:(gear.shoes?GS*GEAR_FIT[gear.shoes].shoes.s:FS)*.92});
     part(S['side-paw'],R.backPaw[0]+(walking?-Math.sin(ph)*10:0)+thrust*10,R.backPaw[1]-bob,{dark:true,s:PS});}
   if(R.feetBehind)R.feet.forEach(([px,py],i)=>part(S[f+'-foot'],px,py-lift(i)*.6,{flipX:i===0,s:FS*.85}));
   if(R.pawsBehind)R.paws.forEach(([px,py],i)=>part(S[f+'-paw'],px,py-bob+(walking?Math.sin(ph+i*Math.PI)*8:0),{flipX:i===0,dark:true,s:PS}));
   // body, squashed from its feet
-  ctx.save();ctx.translate(0,-bob);ctx.rotate(lean);ctx.scale(1/sq,sq);
+  const bodyT=()=>{ctx.save();ctx.translate(0,-bob);ctx.rotate(lean);ctx.scale(1/sq,sq);};
+  bodyT();
+  if(f==='front'&&gear.back)gearDraw('back',gear.back);
+  if(f==='front'&&gear.hat)gearDraw('hat',gear.hat,'inner');
   const b=S[body];ctx.drawImage(b,-b.width/2,-b.height+6);ctx.restore();
   // in front
-  if(f==='side'){part(S['side-foot'],R.feet[0][0]-Math.cos(ph)*(walking?16:0),R.feet[0][1]-lift(0),{s:FS});
+  const shoe=gear.shoes&&G[gear.shoes+'-shoes'],sideFoot=shoe||S['side-foot'],sfs=shoe?GS*GEAR_FIT[gear.shoes].shoes.s:FS;
+  if(f==='side'){part(sideFoot,R.feet[0][0]-Math.cos(ph)*(walking?16:0),R.feet[0][1]-lift(0)-(shoe?10:0),{s:sfs});
     part(S['side-paw'],R.paws[0][0]+thrust*46+(walking?Math.sin(ph)*10:0),R.paws[0][1]-bob-thrust*6,{rot:-thrust*.5,s:PS});}
   else{
     if(!R.feetBehind)R.feet.forEach(([px,py],i)=>part(S[f+'-foot'],px,py-lift(i),{flipX:i===0,s:FS}));
+    if(f==='front'&&gear.shirt){bodyT();gearDraw('shirt',gear.shirt);ctx.restore();}
     if(!R.pawsBehind)R.paws.forEach(([px,py],i)=>part(S[f+'-paw'],px+(i?1:-1)*thrust*10,py-bob+(walking?Math.sin(ph+i*Math.PI)*8:0)-thrust*40,{flipX:i===0,s:PS}));
+    if(f==='front'&&gear.hat){bodyT();gearDraw('hat',gear.hat);ctx.restore();}
   }
   ctx.restore();
 }
 
 // ---------- state and input ----------
 let fur=PRESETS[0].slice(1);
-const hero={x:480,y:330,vx:0,vy:0,facing:'front',phase:0,moving:false,act:null,actT:0,inPlace:false,tx:null,ty:null};
+const hero={x:480,y:330,vx:0,vy:0,facing:'front',phase:0,moving:false,act:null,actT:0,inPlace:false,tx:null,ty:null,gear:{hat:'knight',shirt:'knight',back:'knight',shoes:'knight'}};
 const keys=new Set();
 addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;keys.add(e.code);if(e.code==='KeyJ')act('attack');if(e.code==='KeyK')act('hurt');if(e.code.startsWith('Arrow'))e.preventDefault();});
 addEventListener('keyup',e=>keys.delete(e.code));
@@ -166,6 +205,14 @@ document.getElementById('atk').addEventListener('click',()=>act('attack'));
 document.getElementById('hurt').addEventListener('click',()=>act('hurt'));
 const walkBtn=document.getElementById('walk');
 walkBtn.addEventListener('click',()=>{hero.inPlace=!hero.inPlace;walkBtn.classList.toggle('on',hero.inPlace);});
+const outfits=document.getElementById('outfits'),slotsEl=document.getElementById('slots'),SLOTS=['hat','shirt','back','shoes'];
+const cap=t=>t[0].toUpperCase()+t.slice(1);
+outfits.innerHTML=['none'].concat(CLASSES).map(c=>`<button data-o="${c}">${cap(c)}</button>`).join('');
+slotsEl.innerHTML=SLOTS.map(sl=>`<label>${cap(sl)}<select data-s="${sl}"><option value="">None</option>${CLASSES.filter(c=>GEAR_FIT[c][sl]).map(c=>`<option value="${c}">${cap(c)}</option>`).join('')}</select></label>`).join('');
+function syncGear(){for(const el of slotsEl.querySelectorAll('select'))el.value=hero.gear[el.dataset.s]||'';const v=Object.values(hero.gear);for(const b of outfits.children)b.classList.toggle('on',b.dataset.o==='none'?v.every(x=>!x):v.every(x=>!x||x===b.dataset.o)&&v.some(Boolean)&&b.dataset.o===v.find(Boolean));}
+outfits.addEventListener('click',e=>{const o=e.target.dataset.o;if(!o)return;for(const sl of SLOTS)hero.gear[sl]=o==='none'||!GEAR_FIT[o][sl]?null:o;syncGear();});
+slotsEl.addEventListener('change',e=>{hero.gear[e.target.dataset.s]=e.target.value||null;syncGear();});
+syncGear();
 const faces=document.getElementById('faces');
 faces.innerHTML=['front','back','side','left'].map(f=>`<button data-f="${f}">${f[0].toUpperCase()+f.slice(1)}</button>`).join('');
 faces.addEventListener('click',e=>{const f=e.target.dataset.f;if(f)hero.facing=f;});
@@ -196,12 +243,13 @@ function frame(now){
     drawRoom();
     const S=skin(fur[0],fur[1]);
     drawHamster(S,hero.x,hero.y,.62,hero,time);
-    LINEUP.forEach((pi,i)=>{const p=PRESETS[pi],s=skin(p[1],p[2]);drawHamster(s,560+i*90,520,40/245,{facing:['front','side','back','left'][i],phase:time*11,moving:true},time+i);});
-    drawHamster(S,140,520,40/245,{facing:'front',phase:0,moving:false},time);
+    LINEUP.forEach((pi,i)=>{const p=PRESETS[pi],s=skin(p[1],p[2]);const c=CLASSES[i];drawHamster(s,560+i*90,522,40/245,{facing:'front',phase:time*11+i,moving:true,gear:{hat:c,shirt:c,back:c,shoes:c}},time+i);});
+    drawHamster(S,140,522,40/245,{facing:'front',phase:0,moving:false,gear:hero.gear},time);
   }
   requestAnimationFrame(frame);
 }
-Promise.all(NAMES.map(load)).then(()=>{setFur(fur[0],fur[1]);requestAnimationFrame(frame);}).catch(()=>{stage.insertAdjacentHTML('beforeend','<p style="position:absolute;inset:0;display:grid;place-items:center;margin:0">Could not load assets/hamster/*.png</p>');});
+const loadGear=()=>fetch('assets/gear/front/parts.json').then(r=>r.json()).then(m=>{GS=m._scale||1;return Promise.all(Object.keys(m).filter(k=>!k.startsWith('_')&&!k.endsWith('reference-body')).map(k=>new Promise(ok=>{const i=new Image();i.onload=()=>{G[k]=i;ok();};i.onerror=ok;i.src='assets/gear/front/'+k+'.png';})));}).catch(()=>{});
+Promise.all(NAMES.map(load).concat([loadGear()])).then(()=>{setFur(fur[0],fur[1]);requestAnimationFrame(frame);}).catch(()=>{stage.insertAdjacentHTML('beforeend','<p style="position:absolute;inset:0;display:grid;place-items:center;margin:0">Could not load assets/hamster/*.png</p>');});
 resize();
 }
 </script>

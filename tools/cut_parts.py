@@ -67,5 +67,13 @@ for (rname, names), row in zip(want, rows):
         key = f'{rname}-{nm}'
         Image.fromarray(rgba).save(os.path.join(out, key + '.png'))
         manifest[key] = {'w': x1 - x0, 'h': y1 - y0, 'sheet': [int(x0), int(y0)]}
+# Sheets that start rows with a plain reference body record how much bigger or smaller they were drawn
+# than the approved base hamster, so the game draws every piece at base-hamster scale.
+refs = [v['w'] for k, v in manifest.items() if k.endswith('reference-body')]
+base = os.path.join(ROOT, 'assets/hamster/parts.json')
+if refs and os.path.exists(base):
+    bw = json.load(open(base))['front-body']['w']
+    manifest['_scale'] = round(bw / (sum(refs) / len(refs)), 4)
+    print(f"drawn at {1 / manifest['_scale']:.2f}x the base hamster; scale {manifest['_scale']}")
 json.dump(manifest, open(os.path.join(out, 'parts.json'), 'w'), indent=1)
 print(f'{len(manifest)} parts -> {os.path.relpath(out, ROOT)}')

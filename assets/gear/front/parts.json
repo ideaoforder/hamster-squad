@@ -1,0 +1,155 @@
+{
+ "knight-reference-body": {
+  "w": 204,
+  "h": 229,
+  "sheet": [
+   31,
+   99
+  ]
+ },
+ "knight-hat": {
+  "w": 190,
+  "h": 205,
+  "sheet": [
+   267,
+   73
+  ]
+ },
+ "knight-shirt": {
+  "w": 199,
+  "h": 147,
+  "sheet": [
+   495,
+   174
+  ]
+ },
+ "knight-back": {
+  "w": 209,
+  "h": 152,
+  "sheet": [
+   722,
+   168
+  ]
+ },
+ "knight-shoes": {
+  "w": 99,
+  "h": 106,
+  "sheet": [
+   963,
+   212
+  ]
+ },
+ "sorcerer-reference-body": {
+  "w": 204,
+  "h": 229,
+  "sheet": [
+   31,
+   423
+  ]
+ },
+ "sorcerer-hat": {
+  "w": 237,
+  "h": 195,
+  "sheet": [
+   274,
+   453
+  ]
+ },
+ "sorcerer-shirt": {
+  "w": 220,
+  "h": 162,
+  "sheet": [
+   592,
+   490
+  ]
+ },
+ "sorcerer-shoes": {
+  "w": 140,
+  "h": 86,
+  "sheet": [
+   896,
+   548
+  ]
+ },
+ "archer-reference-body": {
+  "w": 204,
+  "h": 229,
+  "sheet": [
+   31,
+   747
+  ]
+ },
+ "archer-hat": {
+  "w": 215,
+  "h": 199,
+  "sheet": [
+   272,
+   777
+  ]
+ },
+ "archer-shirt": {
+  "w": 196,
+  "h": 159,
+  "sheet": [
+   543,
+   820
+  ]
+ },
+ "archer-back": {
+  "w": 122,
+  "h": 179,
+  "sheet": [
+   788,
+   800
+  ]
+ },
+ "archer-shoes": {
+  "w": 106,
+  "h": 101,
+  "sheet": [
+   956,
+   874
+  ]
+ },
+ "barbarian-reference-body": {
+  "w": 204,
+  "h": 228,
+  "sheet": [
+   31,
+   1071
+  ]
+ },
+ "barbarian-hat": {
+  "w": 228,
+  "h": 143,
+  "sheet": [
+   258,
+   1109
+  ]
+ },
+ "barbarian-shirt": {
+  "w": 187,
+  "h": 159,
+  "sheet": [
+   519,
+   1148
+  ]
+ },
+ "barbarian-back": {
+  "w": 208,
+  "h": 162,
+  "sheet": [
+   735,
+   1136
+  ]
+ },
+ "barbarian-shoes": {
+  "w": 104,
+  "h": 110,
+  "sheet": [
+   977,
+   1185
+  ]
+ },
+ "_scale": 1.201
+}
