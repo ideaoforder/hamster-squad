@@ -65,7 +65,7 @@ select{min-height:44px;font:16px system-ui,sans-serif;border-radius:10px;border:
     <div class="btns" id="faces"></div>
   </section>
 </div>
-<p class="note">Built from <code>art/raw/hamster-base.png</code>: one body per facing and expression, plus paws and feet the game moves in code. Front-facing gear is in; back and side gear (and front-facing shoes) are next. Shoes show in the side view for now.</p>
+<p class="note">Built from <code>art/raw/hamster-base.png</code>: one body per facing and expression, plus paws and feet the game moves in code. Front-facing gear is in; back and side gear (and front-facing shoes) are next. Shoes show in the side view for now. Weapons work in every facing.</p>
 </main>
 <script>
 {
@@ -149,8 +149,51 @@ function gearDraw(slot,cls,layer){
   const k=GS*(fit.s||1),w=im.width*k,h=im.height*k;
   ctx.save();ctx.translate(fit.x||0,fit.y);if(fit.rot)ctx.rotate(fit.rot);ctx.drawImage(im,-w/2,-h,w,h);ctx.restore();
 }
+// ---------- weapons ----------
+// grip: where the paw holds it, as a fraction of the sprite's width from the left.
+// rest: angle when idle, per facing (0 = pointing right, positive = clockwise).
+// Melee weapons wind up then chop through the aim direction; ranged ones snap to aim and fire.
+const WEAPONS={
+  sword: {grip:.14,s:.66,rest:{front:-1.0,side:-1.05,back:-1.2},melee:true,wind:.5,follow:.9},
+  hammer:{grip:.12,s:.6,rest:{front:-.8,side:-1.25,back:-.95},melee:true,wind:1.0,follow:.8},
+  staff: {grip:.2,s:.62,rest:{front:-1.5,side:-1.38,back:-1.5},shot:'orb'},
+  bow:   {grip:.82,s:.62,rest:{front:Math.PI,side:0,back:Math.PI},shot:'arrow'},
+};
+const CLASS_WEAPON={knight:'sword',sorcerer:'staff',archer:'bow',barbarian:'hammer'};
+const AIM={front:Math.PI/2,side:0,back:-Math.PI/2};
+const WIMG={};let WS=1;
+const ease=t=>t<.5?2*t*t:1-(-2*t+2)**2/2;
+function weaponAngle(w,f,act,at){
+  const W_=WEAPONS[w],rest=W_.rest[f],aim=AIM[f];
+  if(act!=='attack')return rest;
+  const t=Math.min(1,at/.3);
+  if(W_.melee){const wind=rest-W_.wind,end=aim+W_.follow;return t<.3?rest+(wind-rest)*ease(t/.3):wind+(end-wind)*ease((t-.3)/.7);}
+  return rest+(aim-rest)*ease(Math.min(1,t/.35));
+}
+function drawWeapon(w,hx,hy,ang,recoil){
+  const im=WIMG['weapons-'+w];if(!im)return;
+  const W_=WEAPONS[w],k=WS*W_.s,ww=im.width*k,hh=im.height*k;
+  ctx.save();ctx.translate(hx,hy);ctx.rotate(ang);ctx.translate(-recoil,0);ctx.drawImage(im,-W_.grip*ww,-hh/2,ww,hh);ctx.restore();
+}
+// swoosh for melee, projectiles for ranged (hero only)
+const fx=[];
+function weaponFx(w,f,flip,x,y,scale){
+  const W_=WEAPONS[w],aim=AIM[f],dir=flip?Math.PI-aim:aim;
+  if(W_.melee)fx.push({t:'swoosh',x,y:y-110*scale,a:dir,r:(w==='hammer'?190:160)*scale,life:.2,max:.2,col:w==='hammer'?'#ffb347':'#ffffff'});
+  else fx.push({t:W_.shot,x:x+Math.cos(dir)*120*scale,y:y-110*scale+Math.sin(dir)*120*scale,vx:Math.cos(dir)*(W_.shot==='arrow'?700:420),vy:Math.sin(dir)*(W_.shot==='arrow'?700:420),a:dir,life:.9,max:.9});
+}
+function drawFx(dt){
+  for(const e of fx){e.life-=dt;const a=Math.max(0,e.life/e.max);
+    if(e.t==='swoosh'){ctx.strokeStyle=e.col;ctx.globalAlpha=a;ctx.lineWidth=10*a+3;ctx.beginPath();ctx.arc(e.x,e.y,e.r,e.a-1.1,e.a+1.1);ctx.stroke();ctx.globalAlpha=1;}
+    else{e.x+=e.vx*dt;e.y+=e.vy*dt;ctx.globalAlpha=Math.min(1,a*2);
+      if(e.t==='orb'){const g=ctx.createRadialGradient(e.x,e.y,1,e.x,e.y,18);g.addColorStop(0,'#f4e8ff');g.addColorStop(.4,'rgba(180,100,255,.85)');g.addColorStop(1,'rgba(180,100,255,0)');ctx.fillStyle=g;ctx.beginPath();ctx.arc(e.x,e.y,18,0,Math.PI*2);ctx.fill();}
+      else{ctx.save();ctx.translate(e.x,e.y);ctx.rotate(e.a);ctx.fillStyle='#e8d9b0';ctx.fillRect(-18,-1.5,26,3);ctx.fillStyle='#cfd6de';ctx.beginPath();ctx.moveTo(8,-5);ctx.lineTo(16,0);ctx.lineTo(8,5);ctx.fill();ctx.fillStyle='#6fbf73';ctx.beginPath();ctx.moveTo(-18,-1.5);ctx.lineTo(-24,-6);ctx.lineTo(-21,0);ctx.lineTo(-24,6);ctx.fill();ctx.restore();}
+      ctx.globalAlpha=1;}}
+  for(let i=fx.length-1;i>=0;i--)if(fx[i].life<=0)fx.splice(i,1);
+}
 function drawHamster(S,x,y,scale,st,t){
   const gear=st.gear||{};
+  const wpn=gear.weapon&&WEAPONS[gear.weapon]?gear.weapon:null;
   const f=st.facing==='left'?'side':st.facing,flip=st.facing==='left',R=RIG[f];
   const ph=st.phase,walking=st.moving;
   const lift=k=>walking?Math.max(0,Math.sin(ph+k*Math.PI))*22:0;
@@ -169,6 +212,8 @@ function drawHamster(S,x,y,scale,st,t){
     part(S['side-paw'],R.backPaw[0]+(walking?-Math.sin(ph)*10:0)+thrust*10,R.backPaw[1]-bob,{dark:true,s:PS});}
   if(f==='side'&&shoe)part(shoe,R.feet[0][0]+18-Math.cos(ph)*(walking?16:0),R.feet[0][1]-lift(0)-8,{s:sfs});
   if(R.feetBehind)R.feet.forEach(([px,py],i)=>part(S[f+'-foot'],px,py-lift(i)*.6,{flipX:i===0,s:FS*.85}));
+  const wAng=wpn?weaponAngle(wpn,f,act,at):0,recoil=wpn&&!WEAPONS[wpn].melee&&act==='attack'?Math.sin(Math.min(1,at/.3)*Math.PI)*14:0;
+  if(wpn&&f==='back')drawWeapon(wpn,R.paws[1][0]-14,R.paws[1][1]-bob,wAng,recoil);
   if(R.pawsBehind)R.paws.forEach(([px,py],i)=>part(S[f+'-paw'],px,py-bob+(walking?Math.sin(ph+i*Math.PI)*8:0),{flipX:i===0,dark:true,s:PS}));
   // body, squashed from its feet
   const bodyT=()=>{ctx.save();ctx.translate(0,-bob);ctx.rotate(lean);ctx.scale(1/sq,sq);};
@@ -179,23 +224,27 @@ function drawHamster(S,x,y,scale,st,t){
   // in front
   if(f==='side'&&!shoe){part(S['side-foot'],R.feet[0][0]-Math.cos(ph)*(walking?16:0),R.feet[0][1]-lift(0),{s:FS});}
   if(f==='side'){
-    part(S['side-paw'],R.paws[0][0]+thrust*46+(walking?Math.sin(ph)*10:0),R.paws[0][1]-bob-thrust*6,{rot:-thrust*.5,s:PS});}
+    const hx=R.paws[0][0]+thrust*46+(walking?Math.sin(ph)*10:0),hy=R.paws[0][1]-bob-thrust*6;
+    if(wpn)drawWeapon(wpn,hx,hy,wAng,recoil);
+    part(S['side-paw'],hx,hy,{rot:-thrust*.5,s:PS});}
   else{
     if(f==='front'&&gear.shirt&&G[gear.shirt+'-shirt']){bodyT();const m=maskedShirt(gear.shirt);ctx.drawImage(m,-m.width/2,-m.height+6);ctx.restore();}
     if(!R.feetBehind)R.feet.forEach(([px,py],i)=>part(S[f+'-foot'],px,py-lift(i),{flipX:i===0,s:FS}));
-    if(!R.pawsBehind)R.paws.forEach(([px,py],i)=>part(S[f+'-paw'],px+(i?1:-1)*thrust*10,py-bob+(walking?Math.sin(ph+i*Math.PI)*8:0)-thrust*40,{flipX:i===0,s:PS}));
+    if(!R.pawsBehind)R.paws.forEach(([px,py],i)=>(wpn&&f==='front'&&i===1)||part(S[f+'-paw'],px+(i?1:-1)*thrust*10,py-bob+(walking?Math.sin(ph+i*Math.PI)*8:0)-thrust*40,{flipX:i===0,s:PS}));
     if(f==='front'&&gear.hat){bodyT();gearDraw('hat',gear.hat);ctx.restore();}
+    if(wpn&&f==='front'){const px=96,py=-70;const hx=px+thrust*10,hy=py-bob+(walking?Math.sin(ph+Math.PI)*8:0)-thrust*40;
+      drawWeapon(wpn,hx,hy,wAng,recoil);part(S['front-paw'],hx,hy,{s:PS});}
   }
   ctx.restore();
 }
 
 // ---------- state and input ----------
 let fur=PRESETS[0].slice(1);
-const hero={x:480,y:330,vx:0,vy:0,facing:'front',phase:0,moving:false,act:null,actT:0,inPlace:false,tx:null,ty:null,gear:{hat:'knight',shirt:'knight',back:'knight',shoes:'knight'}};
+const hero={x:480,y:330,vx:0,vy:0,facing:'front',phase:0,moving:false,act:null,actT:0,inPlace:false,tx:null,ty:null,gear:{hat:'knight',shirt:'knight',back:'knight',shoes:'knight',weapon:'sword'}};
 const keys=new Set();
 addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;keys.add(e.code);if(e.code==='KeyJ')act('attack');if(e.code==='KeyK')act('hurt');if(e.code.startsWith('Arrow'))e.preventDefault();});
 addEventListener('keyup',e=>keys.delete(e.code));
-function act(a){hero.act=a;hero.actT=0;}
+function act(a){if(hero.act==='attack'&&hero.actT<.3)return;hero.act=a;hero.actT=0;if(a==='attack'&&hero.gear.weapon)weaponFx(hero.gear.weapon,hero.facing==='left'?'side':hero.facing,hero.facing==='left',hero.x,hero.y,.62);}
 const toRoom=e=>{const r=stage.getBoundingClientRect();return[(e.clientX-r.left)/r.width*W,(e.clientY-r.top)/r.height*H];};
 let dragging=false;
 stage.addEventListener('pointerdown',e=>{dragging=true;stage.setPointerCapture(e.pointerId);[hero.tx,hero.ty]=toRoom(e);});
@@ -220,9 +269,12 @@ walkBtn.addEventListener('click',()=>{hero.inPlace=!hero.inPlace;walkBtn.classLi
 const outfits=document.getElementById('outfits'),slotsEl=document.getElementById('slots'),SLOTS=['hat','shirt','back','shoes'];
 const cap=t=>t[0].toUpperCase()+t.slice(1);
 outfits.innerHTML=['none'].concat(CLASSES).map(c=>`<button data-o="${c}">${cap(c)}</button>`).join('');
-slotsEl.innerHTML=SLOTS.map(sl=>`<label>${cap(sl)}<select data-s="${sl}"><option value="">None</option>${CLASSES.filter(c=>GEAR_FIT[c][sl]).map(c=>`<option value="${c}">${cap(c)}</option>`).join('')}</select></label>`).join('');
-function syncGear(){for(const el of slotsEl.querySelectorAll('select'))el.value=hero.gear[el.dataset.s]||'';const v=Object.values(hero.gear);for(const b of outfits.children)b.classList.toggle('on',b.dataset.o==='none'?v.every(x=>!x):v.every(x=>!x||x===b.dataset.o)&&v.some(Boolean)&&b.dataset.o===v.find(Boolean));}
-outfits.addEventListener('click',e=>{const o=e.target.dataset.o;if(!o)return;for(const sl of SLOTS)hero.gear[sl]=o==='none'||!GEAR_FIT[o][sl]?null:o;syncGear();});
+const outfitGear=o=>{const g={};for(const sl of SLOTS)g[sl]=o==='none'||!GEAR_FIT[o][sl]?null:o;g.weapon=o==='none'?null:CLASS_WEAPON[o];return g;};
+slotsEl.innerHTML=SLOTS.map(sl=>`<label>${cap(sl)}<select data-s="${sl}"><option value="">None</option>${CLASSES.filter(c=>GEAR_FIT[c][sl]).map(c=>`<option value="${c}">${cap(c)}</option>`).join('')}</select></label>`).join('')
+  +`<label>Weapon<select data-s="weapon"><option value="">None</option>${Object.keys(WEAPONS).map(w=>`<option value="${w}">${cap(w)}</option>`).join('')}</select></label>`;
+function syncGear(){for(const el of slotsEl.querySelectorAll('select'))el.value=hero.gear[el.dataset.s]||'';
+  for(const b of outfits.children){const g=outfitGear(b.dataset.o);b.classList.toggle('on',Object.keys(g).every(k=>(g[k]||null)===(hero.gear[k]||null)));}}
+outfits.addEventListener('click',e=>{const o=e.target.dataset.o;if(!o)return;hero.gear=outfitGear(o);syncGear();});
 slotsEl.addEventListener('change',e=>{hero.gear[e.target.dataset.s]=e.target.value||null;syncGear();});
 syncGear();
 const faces=document.getElementById('faces');
@@ -255,13 +307,15 @@ function frame(now){
     drawRoom();
     const S=skin(fur[0],fur[1]);
     drawHamster(S,hero.x,hero.y,.62,hero,time);
-    LINEUP.forEach((pi,i)=>{const p=PRESETS[pi],s=skin(p[1],p[2]);const c=CLASSES[i];drawHamster(s,560+i*90,522,40/245,{facing:'front',phase:time*11+i,moving:true,gear:{hat:c,shirt:c,back:c,shoes:c}},time+i);});
+    drawFx(dt);
+    LINEUP.forEach((pi,i)=>{const p=PRESETS[pi],s=skin(p[1],p[2]);const c=CLASSES[i];const at=(time+i*.6)%2.4;drawHamster(s,560+i*90,522,40/245,{facing:'front',phase:time*11+i,moving:true,gear:outfitGear(c),act:at<.3?'attack':null,actT:at},time+i);});
     drawHamster(S,140,522,40/245,{facing:'front',phase:0,moving:false,gear:hero.gear},time);
   }
   requestAnimationFrame(frame);
 }
 const loadGear=()=>fetch('assets/gear/front/parts.json').then(r=>r.json()).then(m=>{GS=m._scale||1;return Promise.all(Object.keys(m).filter(k=>!k.startsWith('_')&&!k.endsWith('reference-body')).map(k=>new Promise(ok=>{const i=new Image();i.onload=()=>{G[k]=i;ok();};i.onerror=ok;i.src='assets/gear/front/'+k+'.png';})));}).catch(()=>{});
-Promise.all(NAMES.map(load).concat([loadGear()])).then(()=>{setFur(fur[0],fur[1]);requestAnimationFrame(frame);}).catch(()=>{stage.insertAdjacentHTML('beforeend','<p style="position:absolute;inset:0;display:grid;place-items:center;margin:0">Could not load assets/hamster/*.png</p>');});
+const loadWeapons=()=>fetch('assets/gear/weapons/parts.json').then(r=>r.json()).then(m=>{WS=m._scale||1;return Promise.all(Object.keys(WEAPONS).map(w=>new Promise(ok=>{const i=new Image();i.onload=()=>{WIMG['weapons-'+w]=i;ok();};i.onerror=ok;i.src='assets/gear/weapons/weapons-'+w+'.png';})));}).catch(()=>{});
+Promise.all(NAMES.map(load).concat([loadGear(),loadWeapons()])).then(()=>{setFur(fur[0],fur[1]);requestAnimationFrame(frame);}).catch(()=>{stage.insertAdjacentHTML('beforeend','<p style="position:absolute;inset:0;display:grid;place-items:center;margin:0">Could not load assets/hamster/*.png</p>');});
 resize();
 }
 </script>

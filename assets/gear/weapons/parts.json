@@ -1,0 +1,43 @@
+{
+ "weapons-reference-body": {
+  "w": 217,
+  "h": 248,
+  "sheet": [
+   53,
+   337
+  ]
+ },
+ "weapons-sword": {
+  "w": 270,
+  "h": 142,
+  "sheet": [
+   334,
+   398
+  ]
+ },
+ "weapons-hammer": {
+  "w": 308,
+  "h": 200,
+  "sheet": [
+   667,
+   368
+  ]
+ },
+ "weapons-staff": {
+  "w": 360,
+  "h": 124,
+  "sheet": [
+   1038,
+   402
+  ]
+ },
+ "weapons-bow": {
+  "w": 174,
+  "h": 242,
+  "sheet": [
+   1452,
+   348
+  ]
+ },
+ "_scale": 1.129
+}

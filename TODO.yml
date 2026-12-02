@@ -88,7 +88,7 @@ tasks:
       - "Shirts are drawn taller than the hamster's belly; the game shrinks them to about 70% so they stop below the mouth. Next time, keep shirts no taller than the cream belly area of the reference body." 
 
   - id: weapons
-    status: todo
+    status: done
     file: art/raw/weapons.png
     what: >
       One sprite per weapon, lying horizontal and pointing right, with the grip at the left end
@@ -97,7 +97,10 @@ tasks:
     rows:
       - name: weapons
         sprites: [reference-body, sword: "short knight sword, gold crossguard", hammer: "big two-handed war hammer, wooden handle, grey head", staff: "wooden staff with a glowing purple orb on the end", bow: "wooden bow, curve facing right, string on the left"]
-    notes: []
+    notes:
+      - "Delivered in chat, committed untouched by Claude. All four cut cleanly; drawn at 0.89x the base hamster, corrected from the reference body."
+      - "Exactly what was asked: flat, pointing right, grips on the left, no effects. In the rig they rest, swing (sword, hammer) and aim (staff, bow) in every facing."
+      - "The game holds the bow at its wrapped grip (82% across), not the left end. That is correct for a bow; no change needed." 
 
   - id: class-gear-back-side
     status: todo
