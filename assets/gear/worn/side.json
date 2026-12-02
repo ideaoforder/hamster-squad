@@ -1,6 +1,6 @@
 {
  "knight-hat": {
-  "x": -155,
+  "x": -159,
   "y": -325
  },
  "knight-shirt": {
@@ -23,7 +23,7 @@
  },
  "sorcerer-hat": {
   "x": -165,
-  "y": -333
+  "y": -356
  },
  "sorcerer-shirt": {
   "x": -140,

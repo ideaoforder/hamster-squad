@@ -56,7 +56,11 @@ def dark(a):
 
 
 bgdist = lambda a: np.abs(a - np.array(BG)).sum(-1)
-cell_of = lambda r, c: O[round(r * ch):round(r * ch) + int(ch), round(c * cw):round(c * cw) + int(cw)]
+# cells get a margin of the neighbours' space, so tall hats and plumes that cross the grid line stay whole
+MY, MX = int(ch * .3), int(cw * .15)
+O = np.pad(O, ((MY, MY), (MX, MX), (0, 0)), constant_values=0)
+O[:MY], O[-MY:], O[:, :MX], O[:, -MX:] = BG, BG, BG, BG
+cell_of = lambda r, c: O[round(r * ch):round(r * ch) + int(ch) + 2 * MY, round(c * cw):round(c * cw) + int(cw) + 2 * MX]
 
 # The plain hamster to compare against: the sorcerer/back cell, which is left undressed. Image
 # generators redraw the hamster, so the sheet's own plain one is the reference, not the template.
@@ -103,7 +107,10 @@ for r, cls in enumerate(CLASSES):
                     if sc > best:
                         best, bdx, bdy = sc, dx, dy
         pa, prgb = shift(P_a, bdx, bdy), shift(P_rgb, bdx, bdy)
-        fg &= ndi.binary_dilation(pa > .5, iterations=int(.35 * (sy1 - sy0)))   # drop neighbours' bits
+        # keep only what is attached to this hamster: neighbours' ears and hats are separate shapes
+        lab, n = ndi.label(ndi.binary_closing(fg, iterations=1))
+        touching = np.unique(lab[ndi.binary_dilation(pa > .5, iterations=4) & (lab > 0)])
+        fg &= np.isin(lab, touching)
         pdark = shift(P_dark, bdx, bdy)
         changed = np.abs(cell - prgb).sum(-1) > 90
         # new colour: not background, not outline, and either outside the plain hamster or clearly
