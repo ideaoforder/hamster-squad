@@ -123,6 +123,28 @@ tasks:
       - "Front-facing shoes came at the end of each back row instead of a separate row; fine, the rows above record that."
       - "Side view drawn facing right as asked. The game mirrors it for left."
 
+  - id: worn-gear
+    status: todo
+    stop_after: true
+    files: [art/raw/worn-front.png, art/raw/worn-back.png, art/raw/worn-side.png]
+    templates: [art/templates/wear-front.png, art/templates/wear-back.png, art/templates/wear-side.png]
+    what: >
+      Gear drawn ON the hamster instead of on its own (pieces drawn separately never matched the body).
+      Edit each template sheet: every cell is the same plain hamster; dress each one in exactly ONE
+      piece, sitting where it would really be worn. Do not move, resize, repose or redraw the hamsters;
+      only add the piece. Claude cuts each piece back out by comparing with the template.
+    layout:
+      rows: [knight, sorcerer, archer, barbarian]
+      columns: [hat, shirt, back, shoes]
+      empty_cell: "sorcerer / back: leave that hamster plain"
+    rules:
+      - Same outfits, colours and Style E as class-gear-front and class-gear-back-side.
+      - Paws stay visible on top of shirts; draw sleeves and robes behind and around them.
+      - Shoes go on the feet only. Hats leave the face visible (a hood shows the face through its opening).
+      - Back items (cape, quiver, fur cloak) show only where they would really be seen from that facing.
+      - No fur oranges or creams in any piece. Keep the magenta background and the grid exactly as given.
+    notes: []
+
   - id: humans
     status: todo
     file: art/raw/humans.png
