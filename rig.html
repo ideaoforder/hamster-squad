@@ -188,6 +188,8 @@ function weaponAngle(w,f,act,at){
   if(W_.melee){const wind=rest-W_.wind,end=aim+W_.follow;return t<.3?rest+(wind-rest)*ease(t/.3):wind+(end-wind)*ease((t-.3)/.7);}
   return rest+(aim-rest)*ease(Math.min(1,t/.35));
 }
+// A paw's fingers point down in its sprite; this turns them across a handle pointing at ang.
+const gripRot=ang=>ang-Math.PI;
 function drawWeapon(w,hx,hy,ang,recoil){
   const im=WIMG['weapons-'+w];if(!im)return;
   const W_=WEAPONS[w],k=WS*W_.s,ww=im.width*k,hh=im.height*k;
@@ -263,7 +265,7 @@ function drawHamster(S,x,y,scale,st,t){
     hat();
     const hx=R.paws[0][0]+thrust*46+(walking?Math.sin(ph)*10:0),hy=R.paws[0][1]-bob-thrust*6;
     if(wpn)drawWeapon(wpn,hx,hy,wAng,recoil);
-    part(S['side-paw'],hx,hy,{rot:-thrust*.5,s:PS});
+    part(S['side-paw'],hx,hy,{rot:wpn?gripRot(wAng):-thrust*.5,s:PS});
   }
   if(f==='front'){
     R.feet.forEach(([px,py],i)=>{part(footImg,px+(i?sx:-sx),py-lift(i)-(shoe?6:0)+sy,{flipX:i===0,s:footS});
@@ -271,7 +273,7 @@ function drawHamster(S,x,y,scale,st,t){
     R.paws.forEach(([px,py],i)=>(wpn&&i===1)||part(S['front-paw'],px+(i?1:-1)*thrust*10,py-bob+(walking?Math.sin(ph+i*Math.PI)*8:0)-thrust*40,{flipX:i===0,s:PS}));
     hat();
     if(wpn){const hx=96+thrust*10,hy=-70-bob+(walking?Math.sin(ph+Math.PI)*8:0)-thrust*40;
-      drawWeapon(wpn,hx,hy,wAng,recoil);part(S['front-paw'],hx,hy,{s:PS});}
+      drawWeapon(wpn,hx,hy,wAng,recoil);part(S['front-paw'],hx,hy,{s:PS,rot:gripRot(wAng)});}
   }
   ctx.restore();
 }
