@@ -11,11 +11,11 @@ export const VILLAGERS = [
     'Brrr. I keep my hat on even in summer.',
     'Frostwood is north. Something with antlers walks there at night...',
     'Open treasure chests! They heal the whole team.']},
-  {who: 'fox', name: 'Rusty', area: 'frost', lines: [
+  {who: 'fox', name: 'Gerald', area: 'frost', lines: [
     'The Wendigo screeches before its bats come. Listen for it!',
     'The Yeti is slow. Hit it, then run!',
     'Watch for red circles on the floor. Step out of them!']},
-  {who: 'snake', name: 'Sssally', area: 'ruins', lines: [
+  {who: 'snake', name: 'Sisssy', area: 'ruins', lines: [
     'Ssshh... hear the bells? That means the Tikbaling is about to charge.',
     'It runs straight until it bonks a wall. Then it gets dizzy!',
     'Hit it while it sees stars.']},
@@ -42,7 +42,7 @@ export const VILLAGERS = [
     'Sprocket is my big sister. I am the better tinkerer.',
     'Someday I will build a flying machine!']},
   // Frostwood
-  {who: 'fox-ranger', name: 'Fern', area: 'frost', lines: [
+  {who: 'fox-ranger', name: 'Bob', area: 'frost', lines: [
     'I keep watch over Frostwood. It is very quiet... too quiet.',
     'Antler tracks in the snow. The Wendigo was here.']},
   {who: 'owl-aviator', name: 'Captain Puff', area: 'frost', lines: [
@@ -52,23 +52,23 @@ export const VILLAGERS = [
     'I am going to map all four regions! This is my third try.',
     'Packed a snack. Packed a blanket. Forgot my map.']},
   // the Old Ruins
-  {who: 'fox-scout', name: 'Clover', area: 'ruins', lines: [
+  {who: 'fox-scout', name: 'Fred', area: 'ruins', lines: [
     'These ruins were a castle once. A long, long time ago.',
     'Werewolves come out when the moon is up. Stay together!']},
   {who: 'owl-scholar', name: 'Dr. Feathers', area: 'ruins', lines: [
     'I study old stones. This one is VERY old. And very stone.',
     'The Tikbaling wears bells so everyone knows it is coming. How polite.']},
-  {who: 'snake-sage', name: 'Old Coil', area: 'ruins', lines: [
+  {who: 'snake-sage', name: 'Irving', area: 'ruins', lines: [
     'Patience, little hamster. Wait for the charge, then strike.',
     'I am older than these ruins. Well, almost.']},
   {who: 'squirrel-ranger', name: 'Acorn', area: 'ruins', lines: [
     'Shh! I am tracking a troll. Its lantern went that way.',
     'Trolls throw fire from far away. Get close to them!']},
   // Red Moon Town
-  {who: 'snake-wizard', name: 'Starla', area: 'town', lines: [
+  {who: 'snake-wizard', name: 'Lucille', area: 'town', lines: [
     'The red moon makes my spells go a bit... wobbly.',
     'Zombies are slow. Do not let them corner you!']},
-  {who: 'fox-wizard', name: 'Merlo', area: 'town', lines: [
+  {who: 'fox-wizard', name: 'Joe', area: 'town', lines: [
     'I am learning a spell to turn the moon back to white. Any day now.',
     'Hopping corpses hop. That is really all they do. Dodge!']},
   {who: 'raccoon-cook', name: 'Biscuit', area: 'town', lines: [
@@ -84,7 +84,7 @@ export const VILLAGERS = [
   {who: 'owl-detective', name: 'Inspector Hoots', area: 'sands', lines: [
     'Hmm. Paw prints, claw marks, and a scorpion tail. Elementary: a Manticore.',
     'Every clue leads to the dungeon gate.']},
-  {who: 'snake-alchemist', name: 'Professor Hiss', area: 'sands', lines: [
+  {who: 'snake-alchemist', name: 'V', area: 'sands', lines: [
     'This potion makes you strong! Or green. I forget which.',
     'Treasure chests heal everyone. Much safer than my potions.']},
 ];
