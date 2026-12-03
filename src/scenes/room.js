@@ -1,13 +1,15 @@
 // A dungeon room: runs the Game (src/game.js) and turns its state into sprites every frame.
-// The room itself is Tiny Dungeon tiles (src/dungeon.js), rebuilt whenever the party changes room
-// or the doors open. Monsters are drawn art where it exists, Tiny Dungeon tiles otherwise; hamsters are live textures (src/actors.js).
+// The room is painted by code (src/dungeon-art.js) in its region's stone, repainted whenever the
+// party changes room or the doors open. Monsters are drawn art; hamsters are live textures (src/actors.js).
 import {FONT, hex} from '../config.js';
 import {drawParty, forgetUnseen} from './party.js';
 import {showTouch} from '../input.js';
-import {TS, COLS, ROWS, TILE, LANE, roomTiles, etype} from '../dungeon.js';
+import {TS, LANE, etype} from '../dungeon.js';
 import {REGIONS} from '../regions.js';
+import {bake} from '../paint.js';
+import {paintRoom, paintProp, PROP_SIZE, paintChest, CHEST_SIZE, TORCHES} from '../dungeon-art.js';
 
-const TAU = Math.PI * 2, PX = TS / 16;   // tiles are 16 px art drawn at 3x
+const TAU = Math.PI * 2, RES = 2;
 
 export class Room extends Phaser.Scene {
   constructor() { super('room'); }
@@ -15,29 +17,35 @@ export class Room extends Phaser.Scene {
   create() {
     this.g = this.registry.get('game');
     this.cameras.main.setBackgroundColor('#2b1d16');
-    this.tiles = this.add.container(0, 0).setDepth(-10);   // floor and walls
-    this.things = [];                                       // props, depth-sorted with everyone else
+    this.bg = this.add.image(0, 0, '__DEFAULT').setOrigin(0).setDepth(-10);   // floor and walls
+    bake(this, 'torch-glow', 240, 240, 120, 120, c => { const g = c.createRadialGradient(0, 0, 0, 0, 0, 120);
+      g.addColorStop(0, 'rgba(255,170,70,.34)'); g.addColorStop(.35, 'rgba(255,150,60,.14)'); g.addColorStop(1, 'rgba(255,140,50,0)'); c.fillStyle = g; c.fillRect(-120, -120, 240, 240); }, 1);
+    this.glows = TORCHES.map(([x, y]) => this.add.image(x, y - 14, 'torch-glow').setDepth(-9).setBlendMode(Phaser.BlendModes.ADD));   // torchlight
+    this.things = [];                                                          // props, depth-sorted with everyone else
     this.built = null;
-    this.chest = this.add.image(0, 0, 'td', TILE.chest).setOrigin(.5, 1).setScale(PX).setVisible(false);
+    this.chest = this.add.image(0, 0, '__DEFAULT').setOrigin(.5, 1).setVisible(false);
     this.under = this.add.graphics().setDepth(-3);
     this.over = this.add.graphics().setDepth(9000);
     this.views = new Map();   // game object -> sprite(s)
   }
 
-  // Lay out the room's tiles. Only redone when the room or its doors change.
+  // Paint the room. Only redone when the room or its doors change.
   build(room) {
     const sig = this.g.roomSeq + ':' + room.cleared;
     if (this.built === sig) return;
     const fresh = this.built === null || !this.built.startsWith(this.g.roomSeq + ':');
     this.built = sig;
-    this.tiles.removeAll(true); for (const t of this.things) t.destroy(); this.things = [];
-    const tint = REGIONS[this.g.dungeon.region].tint;   // each region's stone has its own colour
-    const {under, over} = roomTiles(room, room.cleared), tile = (c, r, f) => this.add.image(c * TS, r * TS, 'td', f).setOrigin(0).setScale(PX).setTint(tint);
-    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
-      this.tiles.add(tile(c, r, under[r][c]));
-      if (over[r][c] >= 0) this.tiles.add(tile(c, r, over[r][c]));
+    const region = this.g.dungeon.region, st = REGIONS[region].stone;
+    bake(this, 'room-bg', 960, 528, 0, 0, c => paintRoom(c, room, room.cleared, st), RES);
+    this.bg.setTexture('room-bg').setScale(1 / RES);
+    for (const t of this.things) t.destroy(); this.things = [];
+    for (const p of room.props) {
+      const key = 'dprop-' + p.kind + '-' + region, [w, h, ox, oy] = PROP_SIZE;
+      if (!this.textures.exists(key)) bake(this, key, w, h, ox, oy, c => paintProp(c, p.kind, st), RES);
+      this.things.push(this.add.image(p.c * TS + 24, (p.r + 1) * TS - 4, key).setOrigin(ox / w, oy / h).setScale(1 / RES).setDepth((p.r + 1) * TS - 6));
     }
-    for (const p of room.props) this.things.push(tile(p.c, p.r, p.tile).setDepth((p.r + 1) * TS - 6));
+    for (const open of [false, true]) { const key = 'chest-' + open, [w, h, ox, oy] = CHEST_SIZE;
+      if (!this.textures.exists(key)) bake(this, key, w, h, ox, oy, c => paintChest(c, open), RES); }
     if (fresh) this.cameras.main.fadeIn(220, 20, 12, 10);
   }
 
@@ -56,26 +64,29 @@ export class Room extends Phaser.Scene {
     this.build(room);
     const ch = room.chest;
     this.chest.setVisible(!!(ch && room.chestShown));
-    if (ch && room.chestShown) this.chest.setPosition(ch.x, ch.y).setDepth(ch.y).setFrame(ch.open ? TILE.chestOpen : TILE.chest);
+    if (ch && room.chestShown) { const [w, h, ox, oy] = CHEST_SIZE;
+      this.chest.setTexture('chest-' + ch.open).setOrigin(ox / w, oy / h).setScale(1 / RES).setPosition(ch.x, ch.y).setDepth(ch.y); }
+    // torchlight, flickering
+    this.glows.forEach((im, k) => { const f = 1 + Math.sin(g.time * 9 + k * 3) * .06 + Math.sin(g.time * 23 + k) * .04; im.setScale(f).setAlpha(.85 + (f - 1) * 2); });
 
     drawParty(this, g, this.views);
     // monsters
     for (const e of g.enemies) {
-      const T = etype(e.type), v = this.view(e, () => ({img: T.art ? this.add.image(0, 0, T.art + '-front').setOrigin(.5, 1) : this.add.image(0, 0, 'td', T.tile).setOrigin(.5, 1), look: 'front'}));
+      const T = etype(e.type), v = this.view(e, () => ({img: this.add.image(0, 0, T.art + '-front').setOrigin(.5, 1), look: 'front'}));
       const hop = T.ai === 'chase' || T.ai === 'melee' ? Math.abs(Math.sin(e.walk)) * 3 : 0;
       const wob = e.windup > 0 ? Math.sin(g.time * 60) * 2 : 0;
       const sq = T.ai === 'hop' && e.hopT <= 0 ? 1 + Math.max(0, .15 - e.rest) * 1.2 : 1;   // a slime squashes before it jumps
-      const s = T.art ? .5 : T.scale;   // drawn art is stored at 2x
-      if (T.art) {   // drawn monsters have four facings: the way they're going (or aiming)
+      const s = .5;   // drawn art is stored at 2x
+      {              // four facings: the way they're going (or aiming)
         const [fx, fy] = e.windup > 0 || e.dashT > 0 ? [e.aimX, e.aimY] : [e.mvx, e.mvy];
         if (Math.hypot(fx, fy) > 1e-3) v.look = Math.abs(fx) > Math.abs(fy) * 1.2 ? (fx < 0 ? 'left' : 'right') : fy < 0 ? 'back' : 'front';
         v.img.setTexture(T.art + '-' + v.look);
-      } else v.img.setFlipX(e.face * T.faces < 0);
+      }
       const flap = T.ai === 'flutter' ? 1 + Math.sin(g.time * 22 + e.t) * .12 : T.ai === 'swoop' && e.lift > 10 ? 1 + Math.sin(g.time * 9) * .08 : 1;   // wings beating
       v.img.setPosition(e.x + wob, e.y - e.lift - hop).setDepth(e.y)
         .setScale(s * (2 - sq) * flap, s * sq * (2 - flap))
         .setAlpha(e.spawn > 0 ? Math.max(0, 1 - e.spawn / .5) : T.ai === 'drift' ? .75 : 1);
-      if (e.flash > 0) v.img.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL); else v.img.setTint(T.tint || 0xffffff).setTintMode(Phaser.TintModes.MULTIPLY);
+      if (e.flash > 0) v.img.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL); else v.img.setTint(0xffffff).setTintMode(Phaser.TintModes.MULTIPLY);
     }
     // projectiles and coins
     for (const q of g.projs) {

@@ -1,6 +1,6 @@
 // The dungeon: a floor of screen-sized rooms joined by doors, Zelda-style, made from a seed.
-// Plain data and rules, no drawing. Tiles are frames of Kenney's Tiny Dungeon sheet
-// (assets/tiny-dungeon, CC0): 16 px, drawn 3x, so one tile is 48 px, about one hamster.
+// Plain data and rules, no drawing (src/dungeon-art.js paints it). Rooms are laid out on a grid of
+// 48 px tiles, about one hamster.
 //
 // A room is 20 x 11 tiles (960 x 528). Row 0 is the wall's top edge, row 1 its brick face, rows 2-9
 // are floor, row 10 is the bottom ledge. Doors sit in the middle of each wall: cols 9-10 top and
@@ -15,15 +15,6 @@ export const DIRS = {up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0]};
 export const OPP = {up: 'down', down: 'up', left: 'right', right: 'left'};
 // Where each door is, in pixels: the lane hamsters walk through (x0..x1 for top/bottom, y0..y1 for sides).
 export const LANE = {up: [432, 528], down: [432, 528], left: [240, 336], right: [240, 336]};
-
-// Tiny Dungeon frame numbers (row * 12 + col on the sheet).
-export const TILE = {
-  void: 0, capL: 1, cap: 2, capR: 3, wallL: 13, wallR: 15, brick: 40, ledgeL: 25, ledge: 26, ledgeR: 27,
-  floor: 48, floorShade: 50, floorSpeck: 49, floorRocks: 42,
-  archL: 10, archR: 11, doorL: 46, doorR: 47,
-  barrel: 82, crate: 63, crate2: 75, grave: 65, cross: 64, statue: 19, statue2: 7, anvil: 74, table: 72,
-  chest: 89, chestOpen: 91, hole: 56,
-};
 
 const GRID = 5;   // the floor plan fits in a 5 x 5 grid; the entrance is bottom middle
 
@@ -57,7 +48,7 @@ export function makeDungeon(seed, region) {
   boss.kind = 'boss'; if (treasure) treasure.kind = 'treasure';
 
   for (const r of rooms.values()) {
-    r.depth = depth.get(r);
+    r.depth = depth.get(r); r.seed = Math.floor(R() * 1e9);   // for drawing it
     r.props = r.kind === 'start' ? layout(R, 'statues') : r.kind === 'boss' ? layout(R, 'statues4') : layout(R, pick(['barrels', 'graves', 'statues', 'statues4', 'mixed', 'empty']));
     r.decor = decor(R, r.props);
     // near the entrance, the region's first two monsters; deeper in, its third (the big one, one per room) too
@@ -85,7 +76,7 @@ function layout(R, name) {
   const out = [], seen = new Set();
   for (const [c, r, t] of LAYOUTS[name]) for (const [mc, mr] of [[c, r], [COLS - 1 - c, r], [c, ROWS - r], [COLS - 1 - c, ROWS - r]]) {
     const k = mc + ',' + mr; if (seen.has(k)) continue; seen.add(k);
-    out.push({c: mc, r: mr, tile: TILE[t]});
+    out.push({c: mc, r: mr, kind: t});
   }
   if (name === 'barrels' && R() < .5) out.splice(Math.floor(R() * out.length), 1);   // a little untidy
   return out;
@@ -95,30 +86,9 @@ function decor(R, props) {
   const out = [], taken = new Set(props.map(p => p.c + ',' + p.r));
   for (let r = 3; r <= 9; r++) for (let c = 1; c <= 18; c++) {
     if (taken.has(c + ',' + r)) continue; const v = R();
-    if (v < .07) out.push({c, r, tile: TILE.floorSpeck}); else if (v < .095) out.push({c, r, tile: TILE.floorRocks});
+    if (v < .07) out.push({c, r, kind: 'scuff'}); else if (v < .095) out.push({c, r, kind: 'pebbles'});
   }
   return out;
-}
-
-// The room's tiles as rows of frame numbers: under (drawn first) and over (edges with see-through bits).
-// open: whether the doors are open (shutters close while monsters are about).
-export function roomTiles(room, open) {
-  const under = [], over = [];
-  for (let r = 0; r < ROWS; r++) { under.push(new Array(COLS).fill(TILE.void)); over.push(new Array(COLS).fill(-1)); }
-  const T = TILE, set = (c, r, t) => { under[r][c] = t; }, top = (c, r, t) => { over[r][c] = t; };
-  for (let c = 0; c < COLS; c++) {
-    top(c, 0, c === 0 ? T.capL : c === COLS - 1 ? T.capR : T.cap);
-    set(c, 1, c === 0 ? T.wallL : c === COLS - 1 ? T.wallR : T.brick);
-    set(c, ROWS - 1, T.floor); top(c, ROWS - 1, c === 0 ? T.ledgeL : c === COLS - 1 ? T.ledgeR : T.ledge);
-  }
-  for (let r = 2; r < ROWS - 1; r++) for (let c = 0; c < COLS; c++) set(c, r, c === 0 ? T.wallL : c === COLS - 1 ? T.wallR : r === 2 ? T.floorShade : T.floor);
-  for (const d of room.decor) set(d.c, d.r, d.tile);
-  const D = room.doors, shut = d => !open && D[d] !== 'exit';
-  if (D.up) { set(9, 1, shut('up') ? T.doorL : T.archL); set(10, 1, shut('up') ? T.doorR : T.archR); }
-  if (D.down) for (const c of [9, 10]) { top(c, ROWS - 1, shut('down') ? T.brick : -1); }
-  if (D.left) for (const r of [5, 6]) set(0, r, shut('left') ? T.brick : T.floor);
-  if (D.right) for (const r of [5, 6]) set(COLS - 1, r, shut('right') ? T.brick : T.floor);
-  return {under, over};
 }
 
 // Solid boxes: the props, plus the chest once it's there.
@@ -128,6 +98,5 @@ export function roomSolids(room) {
   return s;
 }
 
-// A monster type with its defaults filled in; h is its height on screen.
-const ET = {};
-export const etype = t => ET[t] || (ET[t] = (T => ({...T, h: T.h || T.scale * 16}))({scale: 3, faces: 1, ...ETYPES[t]}));
+// A monster type (src/config.js ETYPES); h is its height on screen.
+export const etype = t => ETYPES[t];

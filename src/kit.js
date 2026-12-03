@@ -350,3 +350,6 @@ export function paintSign(ctx, v = 0, label = '') {
   shape(ctx, () => { ctx.moveTo(-w / 2, -96); ctx.lineTo(w / 2 - 8, -96); ctx.lineTo(w / 2 + 6, -82); ctx.lineTo(w / 2 - 8, -68); ctx.lineTo(-w / 2, -68); ctx.closePath(); }, '#a8703f');
   ctx.fillStyle = '#fbe9c6'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(label, -3, -81);
 }
+
+// The basic drawing helpers, for other painters in the same style (src/dungeon-art.js).
+export {OUT, shape, fillOnly, line, rr, el, shadow};

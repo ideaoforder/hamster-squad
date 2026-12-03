@@ -7,7 +7,8 @@ iPads with controllers, up to 4 players.
 - `index.html`: the game (Phaser 4, vendored in `vendor/`). Code in `src/`:
   - `game.js`: the rules (players, classes, monsters, rooms, combat, pause) as plain data and logic, no drawing.
   - `dungeon.js`: a region's dungeon floor, generated from a seed: screen-sized rooms joined by doors, a treasure room,
-    a boss room; doors shut until a room's monsters are beaten. Drawn with Kenney's Tiny Dungeon tiles for now.
+    a boss room; doors shut until a room's monsters are beaten.
+  - `dungeon-art.js`: paints dungeon rooms, props and chests in code, in each region's stone (`stone` in `regions.js`).
   - `wardrobe.js`: the dress-up screen's logic (class, hat, shirt, back, shoes, fur, primary, accent); looks saved per player slot.
   - `kit.js`: the scene kit: code-drawn places and props in the hamsters' style (house inside and out, wardrobe,
     dresser, mirror, rug, grass, path, trees, bushes, rocks, flowers, dungeon gate).
@@ -32,10 +33,3 @@ iPads with controllers, up to 4 players.
 - `tools/cut_turnaround.py <sheet> <name> <height> [--out dir] [--crop x0,y0,x1,y1]`: cuts a 2x2 magenta turnaround
   (front, back, left, right) into four pictures: monsters into `assets/monsters/` (`art` in `ETYPES`), villagers into
   `assets/villagers/`.
-- `tools/pad_tiles.py`: pads a packed tile sheet so scaled-up pixel tiles don't bleed into each other.
-
-## Credits
-
-- Dungeon tiles and placeholder monsters: [Tiny Dungeon](https://kenney.nl/assets/tiny-dungeon) by Kenney (CC0),
-  in `assets/tiny-dungeon/`. Each monster's art is one `tile` number in `ETYPES` (`src/config.js`), so drawn
-  art can replace it one monster at a time.

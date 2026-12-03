@@ -21,12 +21,10 @@ export const LOOKS = [
   {fur: ['#3f3b3d', '#f4f1ea'], dye: {primary: null, accent: null}},
 ];
 
-// Monsters. Drawn ones have `art`: four pictures, assets/monsters/<art>-{front,back,left,right}.png, cut
-// from a ChatGPT sheet by tools/cut_turnaround.py, `h` px tall on screen. The rest are still Tiny Dungeon
-// frames (`tile`, drawn at `scale`; 3 = one 48 px tile). ai picks the behaviour in Game.updateEnemy.
-// touch: hurts on contact. fly: ignores props. faces: -1 if the tile art faces left.
+// Monsters. `art`: four pictures, assets/monsters/<art>-{front,back,left,right}.png, cut from a ChatGPT
+// sheet by tools/cut_turnaround.py, `h` px tall on screen. ai picks the behaviour in Game.updateEnemy.
+// touch: hurts on contact. fly: ignores props.
 export const ETYPES = {
-  // drawn
   bat: {art: 'eyeball-bat', h: 34, ai: 'flutter', hp: 1, speed: 150, r: 14, mass: .6, touch: 1, fly: true, coins: 1},
   skeleton: {art: 'skeleton', h: 68, ai: 'melee', hp: 5, speed: 82, r: 18, mass: 1.3, coins: 2},
   octo: {art: 'octo-eyeball', h: 58, ai: 'ranged', hp: 5, speed: 55, r: 22, mass: 1.6, touch: 1, coins: 3},

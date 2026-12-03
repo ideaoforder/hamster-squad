@@ -1,6 +1,6 @@
 // Code-drawn small things: coins, arrows, orbs. Each painter draws into a 2D canvas context and
-// is baked into a Phaser texture once (bake()). Places and props are in src/kit.js; the dungeon uses
-// the Tiny Dungeon tiles (src/dungeon.js).
+// is baked into a Phaser texture once (bake()). Places and props are in src/kit.js; dungeon rooms in
+// src/dungeon-art.js.
 
 const TAU = Math.PI * 2;
 

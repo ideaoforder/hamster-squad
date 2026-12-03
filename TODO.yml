@@ -162,7 +162,6 @@ tasks:
       flat magenta (#ff00ff) background: front (top left), back (top right), facing left (bottom left),
       facing right (bottom right). One still pose each; the game animates them in code (bobbing, hopping,
       wing flaps, squash). Leave a clear gap around each pose. tools/cut_turnaround.py does the rest.
-      Monsters without a sheet yet are Kenney's Tiny Dungeon pixel sprites.
     monsters:
       - {name: skeleton, status: done}
       - {name: octo-eyeball, status: done}
