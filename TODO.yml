@@ -182,20 +182,18 @@ tasks:
     file: art/raw/bosses/<name>.png
     reference: art/raw/boss-concept.png
     what: >
-      One boss per dungeon, picked at random. Same 2x2 magenta sheet as the monsters (front, back, left,
-      right), each about twice a hamster's height. Redraw the concept sheet's bosses in the monsters' style:
-      thick dark outline, clean shapes, soft shading, spooky but not gory (no dripping blood or flesh),
-      readable at small size. No backgrounds, no ground.
+      The world has four areas, each haunted and ruled by one boss whose dungeon is at its heart.
+      Same 2x2 magenta sheet as the monsters (front, back, left, right), each about twice a hamster's
+      height, no background, no ground. Keep the boss concept sheet's own style on purpose: bosses are
+      meant to look different (scratchier, eerier) from the regular monsters. The red on them is shreds
+      of red cloth, not blood.
     bosses:
-      - {name: wendigo, plays: "slow stalker; lunges with long claws, summons bats"}
-      - {name: tikbaling, plays: "gallops across the room in straight charges; bells jingle before each one"}
-      - {name: mothman, plays: "flies above the fight, swoops down, eye-spot wings flash before a dive"}
-      - {name: manticore, plays: "pounces; its scorpion tail fires spikes in a spread"}
-    notes: []
-
+      - {name: wendigo, area: "snowy dead forest", plays: "slow stalker; lunges with long claws, summons bats"}
+      - {name: tikbaling, area: "ruins in the woods", plays: "gallops across the room in straight charges; bells jingle before each one"}
+      - {name: mothman, area: "ruined town under a red moon", plays: "flies above the fight, swoops down, eye-spot wings flash before a dive"}
+      - {name: manticore, area: "sun-baked ruins with tattered banners", plays: "pounces; its scorpion tail fires spikes in a spread"}
     notes:
-      - "The old 'humans' task is dropped: the game went Zelda-ward, monsters instead of humans."
-      - "First three sheets (skeleton, octo-eyeball, eyeball-bat) came out clean: 1254 px, magenta keys out well."
+      - "Areas taken from the backgrounds on the boss concept sheet; to be confirmed."
 
   - id: effects
     status: todo
