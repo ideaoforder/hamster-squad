@@ -22,7 +22,7 @@ from scipy import ndimage
 RES = 2                      # pictures are stored at 2x for crisp edges (like the hamsters)
 FACINGS = ['front', 'back', 'left', 'right']
 
-def key_out(rgb):
+def key_out(rgb, keep_small=0):
     """RGBA with the magenta background removed and the outline's edge softened."""
     c = rgb.astype(np.float32)
     r, g, b = c[..., 0], c[..., 1], c[..., 2]
@@ -32,6 +32,11 @@ def key_out(rgb):
     # a soft pink glow some sheets have around each figure: pinkish pixels joined to the background are background too
     # (the thick dark outline stops this reaching pink parts inside a character)
     pinkish = (r > 170) & (b > 170) & (g < np.minimum(r, b) - 30)
+    if keep_small:   # magenta the art meant (a ghost's glowing eyes): small enclosed spots stay
+        lab, n = ndimage.label(bg); sz = np.bincount(lab.ravel())
+        edge = np.unique(np.concatenate([lab[0], lab[-1], lab[:, 0], lab[:, -1]]))
+        small = [i for i in range(1, n + 1) if sz[i] < keep_small and i not in edge]
+        bg &= ~np.isin(lab, small)
     lab, n = ndimage.label(bg | pinkish)
     touching = np.unique(lab[bg]); bg = np.isin(lab, touching[touching > 0])
     ring = ndimage.binary_dilation(bg, iterations=3) & ~bg    # pixels touching it: blends with the black outline
@@ -106,14 +111,14 @@ def strips(sheet, names, height, out, grid=None):
             cut.append(Image.fromarray(piece[ys.min():ys.max() + 1, xs.min():xs.max() + 1]))
         save_set(cut, name, height, out)
 
-def main(sheet, name, height, out='assets/monsters', crop=None):
+def main(sheet, name, height, out='assets/monsters', crop=None, swap=False, keep_px=0):
     im = np.array(Image.open(sheet).convert('RGB'))
     if crop: x0, y0, x1, y1 = crop; im = im[y0:y1, x0:x1]
     H, W = im.shape[:2]; h2, w2 = H // 2, W // 2
     cells = [im[:h2, :w2], im[:h2, w2:], im[h2:, :w2], im[h2:, w2:]]
     cut = []
     for cell in cells:
-        rgba = key_out(cell)
+        rgba = key_out(cell, keep_px)
         lab, n = ndimage.label(rgba[..., 3] > 0)
         if n:   # keep the monster: drop specks smaller than a fiftieth of it
             sizes = ndimage.sum(np.ones_like(lab), lab, range(1, n + 1))
@@ -121,6 +126,7 @@ def main(sheet, name, height, out='assets/monsters', crop=None):
             rgba[..., 3] = np.where(keep, rgba[..., 3], 0)
         ys, xs = np.nonzero(rgba[..., 3])
         cut.append(Image.fromarray(rgba[ys.min():ys.max() + 1, xs.min():xs.max() + 1]))
+    if swap: cut[2], cut[3] = cut[3], cut[2]   # the sheet drew the side views the other way round
     scale = height * RES / cut[0].height                  # one scale for all four, set by the front view
     os.makedirs(out, exist_ok=True)
     for f, img in zip(FACINGS, cut):
@@ -133,7 +139,9 @@ if __name__ == '__main__':
     a = argparse.ArgumentParser(); a.add_argument('sheet'); a.add_argument('name'); a.add_argument('height', type=float)
     a.add_argument('--out', default='assets/monsters'); a.add_argument('--crop', type=lambda v: [int(n) for n in v.split(',')])
     a.add_argument('--strips', type=lambda v: v.split(','))
+    a.add_argument('--keep-magenta', type=int, default=0, metavar='PX', help='keep enclosed magenta spots smaller than PX pixels (glowing eyes drawn in the key colour)')
+    a.add_argument('--swap-sides', action='store_true', help='the bottom-left pose faces right, not left')
     a.add_argument('--grid', type=lambda v: [int(n) for n in v.split(',')], help='rows,cols of poses when they crowd each other')
     o = a.parse_args()
     if o.strips: strips(o.sheet, o.strips, o.height, o.out, o.grid)
-    else: main(o.sheet, o.name, o.height, o.out, o.crop)
+    else: main(o.sheet, o.name, o.height, o.out, o.crop, o.swap_sides, o.keep_magenta)

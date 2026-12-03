@@ -168,14 +168,14 @@ tasks:
       - {name: octo-eyeball, status: done}
       - {name: eyeball-bat, status: done, note: "is the game's bat"}
       # from art/raw/enemy-concept-2.png (keep the thick outline and cute-creepy look of the done three)
-      - {name: hopping-corpse, size: medium, plays: "hops at you in bursts (replaces the slime)"}
-      - {name: ghost, size: medium, plays: "drifts through furniture, a little see-through"}
-      - {name: zombie, size: medium, plays: "shambles straight at you, slow but tough"}
-      - {name: chupacabra, size: medium, plays: "crouches, then darts (replaces the spider)"}
-      - {name: werewolf, size: medium, plays: "winds up and swipes (melee)"}
-      - {name: troll, size: medium, plays: "the lantern trickster: keeps away and throws lantern fire (replaces the hooded mage)"}
-      - {name: boo-hag, size: medium, plays: "floats; casts from a distance"}
-      - {name: yeti, size: large, plays: "big and slow, ground slam (a mini-boss)"}
+      - {name: hopping-corpse, status: done, plays: "hops at you in bursts (replaces the slime)"}
+      - {name: ghost, status: done, plays: "drifts through furniture, a little see-through"}
+      - {name: zombie, status: done, plays: "shambles straight at you, slow but tough"}
+      - {name: chupacabra, status: done, plays: "crouches, then darts (replaces the spider)"}
+      - {name: werewolf, status: done, plays: "winds up and swipes (melee)"}
+      - {name: troll, status: done, plays: "the lantern trickster: keeps away and throws lantern fire (replaces the hooded mage)"}
+      - {name: boo-hag, status: done, plays: "floats; casts from a distance"}
+      - {name: yeti, status: done, plays: "big and slow, ground slam (a mini-boss)"}
 
   - id: bosses
     status: todo
