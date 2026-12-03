@@ -56,6 +56,11 @@ export class Area extends Phaser.Scene {
       canvasTexture(this, key, w * ps, h * ps, RES, ctx => { ctx.scale(ps, ps); ctx.translate(ox, oy); paint(ctx, p.v || 0, p); });
       this.add.image(p.x, p.y, key).setOrigin(ox / w, oy / h).setScale(1 / RES).setDepth(p.y);
     }
+    // the locals: four facings each, turning to look at whoever is nearby
+    this.npcs = (A.npcs || []).map(n => ({n, img: this.add.image(n.x, n.y, n.who + '-front').setOrigin(.5, 1).setScale(.5).setDepth(n.y), look: 'front'}));
+    this.bubble = this.add.graphics().setDepth(9400);
+    this.bubbleName = this.add.text(0, 0, '', {fontFamily: FONT, fontSize: '16px', color: '#8a4b20'}).setDepth(9401).setOrigin(.5, 0);
+    this.bubbleText = this.add.text(0, 0, '', {fontFamily: 'system-ui, sans-serif', fontStyle: 'bold', fontSize: '15px', color: '#2b1d16', align: 'center', wordWrap: {width: 260}}).setDepth(9401).setOrigin(.5, 0);
     this.prompts = A.interact.map(i => this.add.text(i.x, i.y - 210, 'Attack: ' + i.label, {fontFamily: FONT, fontSize: '18px', color: '#ffffff', stroke: '#1a1222', strokeThickness: 5}).setOrigin(.5).setDepth(9000).setVisible(false));
     const cam = this.cameras.main; cam.setBounds(0, 0, Math.max(W, A.w), Math.max(H, A.h));
     this.views = new Map();
@@ -81,8 +86,28 @@ export class Area extends Phaser.Scene {
     drawParty(this, g, this.views);
     forgetUnseen(this.views);
     // the prompt floats over the head of whoever is standing at the thing
-    this.A.interact.forEach((i, k) => { const p = g.players.find(p => p.near === i && !p.menu.open);
+    this.A.interact.forEach((i, k) => { const p = !(g.speech && g.speech.npc === i.npc) && g.players.find(p => p.near === i && !p.menu.open);
       this.prompts[k].setVisible(!!p); if (p) this.prompts[k].setPosition(p.x, p.y - 92 + Math.sin(g.time * 4) * 3); });
+    this.drawLocals(g);
     this.centre(false);
+  }
+
+  drawLocals(g) {
+    for (const v of this.npcs) {
+      const {n} = v, near = g.players.filter(p => !p.menu.open).sort((a, b) => Math.hypot(a.x - n.x, a.y - n.y) - Math.hypot(b.x - n.x, b.y - n.y))[0];
+      if (near && Math.hypot(near.x - n.x, near.y - n.y) < 240) {   // look at the nearest hamster
+        const dx = near.x - n.x, dy = near.y - n.y;
+        v.look = Math.abs(dx) > Math.abs(dy) * 1.2 ? (dx < 0 ? 'left' : 'right') : dy < 0 ? 'back' : 'front';
+      } else v.look = ['front', 'left', 'front', 'right'][Math.floor((g.time + n.x * .01) / 2.5) % 4];   // look about
+      v.img.setTexture(n.who + '-' + v.look).setScale(.5, .5 * (1 + Math.sin(g.time * 3 + n.x) * .015));
+    }
+    const s = g.speech, o = this.bubble; o.clear();
+    this.bubbleName.setVisible(!!s); this.bubbleText.setVisible(!!s);
+    if (!s) return;
+    this.bubbleName.setText(s.npc.name); this.bubbleText.setText(s.npc.lines[s.i]);
+    const w = Math.max(this.bubbleText.width, this.bubbleName.width) + 28, h = this.bubbleText.height + 40, x = s.npc.x, y = s.npc.y - 78 - h;
+    o.fillStyle(0x2b1d16, 1); o.fillRoundedRect(x - w / 2 - 3, y - 3, w + 6, h + 6, 14); o.fillTriangle(x - 12, y + h, x + 12, y + h, x, y + h + 16);
+    o.fillStyle(0xfff6e4, 1); o.fillRoundedRect(x - w / 2, y, w, h, 12); o.fillTriangle(x - 8, y + h - 2, x + 8, y + h - 2, x, y + h + 11);
+    this.bubbleName.setPosition(x, y + 8); this.bubbleText.setPosition(x, y + 30);
   }
 }

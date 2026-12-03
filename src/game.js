@@ -22,7 +22,7 @@ export class Game {
     this.spawnT = 0; this.queue = []; this.banner = {text: '', t: 0}; this.endT = 0;
     this.players = []; this.enemies = []; this.projs = []; this.fx = []; this.drops = [];
     this.shakeReq = 0; this.paused = false;
-    this.dungeon = null; this.room = null; this.solids = []; this.roomSeq = 0; this.portal = null;
+    this.dungeon = null; this.room = null; this.solids = []; this.roomSeq = 0; this.portal = null; this.speech = null;
     this.beaten = load('dungeon-hamsters-beaten', []);   // regions whose boss is beaten
   }
 
@@ -64,7 +64,7 @@ export class Game {
   }
   // The whole party goes together. Arriving heals everyone; going to the dungeon makes a new one.
   travel(to, entry) {
-    this.area = to; this.enemies = []; this.projs = []; this.drops = []; this.fx = []; this.queue = [];
+    this.area = to; this.enemies = []; this.projs = []; this.drops = []; this.fx = []; this.queue = []; this.speech = null;
     for (const p of this.players) {
       const C = CLASSES[p.cls];
       Object.assign(p, {hp: C.hp, maxHp: C.hp, down: false, revive: 0, inv: 1, spin: 0, ram: 0, actName: null, prev: {atk: true, sp: true, swap: true}});
@@ -151,7 +151,13 @@ export class Game {
       collide(p, A);
       p.near = A.interact.find(i => Math.hypot(i.x - p.x, i.y - p.y) < i.r) || null;
       if (p.near && p.atkEdge && p.near.kind === 'wardrobe') { p.menu = {...newMenu(), open: true}; p.actName = null; }
+      if (p.near && p.atkEdge && p.near.kind === 'talk') {   // talking: each press, their next line
+        const n = p.near.npc, again = this.speech && this.speech.npc === n;
+        this.speech = {npc: n, i: again ? (this.speech.i + 1) % n.lines.length : 0, t: 6, by: p};
+      }
     }
+    // the speech bubble goes when it's been up a while or whoever started it walks off
+    if (this.speech) { const s = this.speech; s.t -= dt; if (s.t <= 0 || Math.hypot(s.by.x - s.npc.x, s.by.y - s.npc.y) > 170) this.speech = null; }
     for (const ex of A.exits) if (P.some(p => p.x > ex.x && p.x < ex.x + ex.w && p.y > ex.y && p.y < ex.y + ex.h)) { this.travel(ex.to, ex.entry); return; }
   }
 

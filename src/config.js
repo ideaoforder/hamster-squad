@@ -22,7 +22,7 @@ export const LOOKS = [
 ];
 
 // Monsters. Drawn ones have `art`: four pictures, assets/monsters/<art>-{front,back,left,right}.png, cut
-// from a ChatGPT sheet by tools/cut_monster.py, `h` px tall on screen. The rest are still Tiny Dungeon
+// from a ChatGPT sheet by tools/cut_turnaround.py, `h` px tall on screen. The rest are still Tiny Dungeon
 // frames (`tile`, drawn at `scale`; 3 = one 48 px tile). ai picks the behaviour in Game.updateEnemy.
 // touch: hurts on contact. fly: ignores props. faces: -1 if the tile art faces left.
 export const ETYPES = {

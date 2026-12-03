@@ -161,7 +161,7 @@ tasks:
       dark outline, soft shading, same scale as the hamsters. One sheet per monster, square, a 2x2 grid on a
       flat magenta (#ff00ff) background: front (top left), back (top right), facing left (bottom left),
       facing right (bottom right). One still pose each; the game animates them in code (bobbing, hopping,
-      wing flaps, squash). Leave a clear gap around each pose. tools/cut_monster.py does the rest.
+      wing flaps, squash). Leave a clear gap around each pose. tools/cut_turnaround.py does the rest.
       Monsters without a sheet yet are Kenney's Tiny Dungeon pixel sprites.
     monsters:
       - {name: skeleton, status: done}
@@ -194,6 +194,17 @@ tasks:
       - {name: manticore, area: "sun-baked ruins with tattered banners", plays: "pounces; its scorpion tail fires spikes in a spread"}
     notes:
       - "Areas taken from the backgrounds on the boss concept sheet; confirmed. In the game now with stand-in art and their own attacks."
+
+  - id: villagers
+    status: in progress
+    file: art/raw/villagers/<sheet>.png
+    what: >
+      The locals who live around the meadow and the four regions, in the hamsters' chibi style. Same 2x2
+      magenta turnaround as the monsters (front, back, left, right); several per image is fine as long as
+      each turnaround sits in its own panel. They stand by the paths and turn to face whoever walks up.
+    done: [raccoon, fox, squirrel, snake, owl, mouse]
+    notes:
+      - "sheet-1.png: six turnarounds in a 3x2 grid of panels; cut with --crop per panel."
 
   - id: effects
     status: todo

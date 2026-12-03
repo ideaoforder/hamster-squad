@@ -10,6 +10,7 @@
 // The house is laid out from the drawing in art/sketches/; the meadow and the four regions are generated from seeds.
 import {rng} from './kit.js';
 import {REGIONS, REGION_IDS} from './regions.js';
+import {VILLAGERS} from './villagers.js';
 
 // ---------- the hamster house (art/sketches/house-inside.jpg) ----------
 // What each kind of furniture blocks: [width, depth] of its footprint behind its base, at full size.
@@ -104,6 +105,18 @@ function outdoors(o) {
   // signposts where the paths leave, so you know where they go
   for (const e of o.ends) if (e.sign) { const [ix, iy] = e.E.inside, s = e.side === 'north' || e.side === 'south' ? [ix + 110, iy] : [ix, iy - 70];
     put('sign', s[0], s[1], 60, 10, {label: e.sign}); }
+  // the locals stand beside the paths, a little way along (src/villagers.js)
+  const npcs = [], interact = [];
+  VILLAGERS.filter(v => v.area === o.id).forEach((v, k) => {
+    const p = paths[k % paths.length];
+    for (let tries = 0; tries < 80; tries++) {
+      const [px, py] = p[Math.floor(p.length * (.3 + r() * .4))], a = r() * Math.PI * 2, x = px + Math.cos(a) * 80, y = py + Math.sin(a) * 60;
+      if (distToPath(x, y) < 55 || inKeepOut(x, y, 20) || !free(x, y, 90) || x < 150 || x > w - 150 || y < 180 || y > h - 120) continue;
+      placed.push([x, y, 90]); solids.push({x, y: y - 4, r: 16});
+      const n = {...v, x, y}; npcs.push(n); interact.push({kind: 'talk', x, y, r: 80, label: 'Talk', npc: n});
+      break;
+    }
+  });
   // scattered trees, bushes and rocks, kept off the paths and away from the house and gate
   const scatter = (kind, n, d, pathGap, solidR) => { for (let tries = 0, k = 0; k < n && tries < n * 40; tries++) {
     const x = 120 + r() * (w - 240), y = 150 + r() * (h - 260), kd = kind === 'tree' ? aTree() : kind;
@@ -133,7 +146,7 @@ function outdoors(o) {
   return {
     id: o.id, name: o.name, w, h, seed: o.seed, bounds: {x0: 30, y0: 60, x1: w - 30, y1: h - 20},
     ground: [{paint: 'grass', x: 0, y: 0, w, h, seed: o.seed, pal: L.ground}, ...paths.map((pts, i) => ({paint: 'path', pts, seed: o.seed + i, pal: L.path})), {paint: 'flowers', list: flowers}],
-    props, solids, exits, entries, interact: [],
+    props, solids, exits, entries, interact, npcs,
   };
 }
 

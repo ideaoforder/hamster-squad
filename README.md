@@ -12,6 +12,7 @@ iPads with controllers, up to 4 players.
   - `kit.js`: the scene kit: code-drawn places and props in the hamsters' style (house inside and out, wardrobe,
     dresser, mirror, rug, grass, path, trees, bushes, rocks, flowers, dungeon gate).
   - `areas.js`: places as data: the hamster house (from `art/sketches/`), the meadow, and the four regions, generated from seeds.
+  - `villagers.js`: the locals (who, where, their name and what they say). Walk up and press attack to talk.
   - `regions.js`: the four regions around the meadow (Frostwood, Old Ruins, Red Moon Town, Sunscorch Ruins): their colours,
     monsters, boss and dungeon tint. Each boss rules one region; its dungeon is at the region's far end.
   - `paint.js`: code-drawn small things (coins, arrows, magic orbs).
@@ -28,8 +29,9 @@ iPads with controllers, up to 4 players.
 - `art/sketches/`: drawings the game is built from.
 - `tools/extract_worn.py <facing> <sheet>`: cuts gear out of a dressed 4x4 sheet into `assets/gear/worn/`.
   Hand nudges go in `assets/gear/worn/adjust.json`, dye colour families in `assets/gear/worn/dyes.json`.
-- `tools/cut_monster.py <sheet> <name> <height>`: cuts a 2x2 magenta monster sheet (front, back, left, right)
-  into `assets/monsters/`; the monster's type in `ETYPES` then points at it with `art`.
+- `tools/cut_turnaround.py <sheet> <name> <height> [--out dir] [--crop x0,y0,x1,y1]`: cuts a 2x2 magenta turnaround
+  (front, back, left, right) into four pictures: monsters into `assets/monsters/` (`art` in `ETYPES`), villagers into
+  `assets/villagers/`.
 - `tools/pad_tiles.py`: pads a packed tile sheet so scaled-up pixel tiles don't bleed into each other.
 
 ## Credits

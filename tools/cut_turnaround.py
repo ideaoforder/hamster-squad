@@ -1,12 +1,14 @@
-# Cut a monster sheet into the game's four facings.
+# Cut a character turnaround (a monster, a villager) into the game's four facings.
 #
 # The sheet: a 2x2 grid on a flat magenta background (#ff00ff), facing
 #   front (top left), back (top right), left (bottom left), right (bottom right).
-# Out: assets/monsters/<name>-<facing>.png, each cropped to the monster, drawn at 2x the size it
+# Out: <out>/<name>-<facing>.png (assets/monsters by default), each cropped to the character, drawn at 2x the size it
 # shows on screen, so the front view is `height` screen pixels tall and the other three keep their
 # size relative to it. The game stands each picture on its bottom middle.
 #
-# usage: python3 tools/cut_monster.py art/raw/monsters/skeleton.png skeleton 72
+# usage: python3 tools/cut_turnaround.py art/raw/monsters/skeleton.png skeleton 68
+#        python3 tools/cut_turnaround.py sheet.png fox 64 --out assets/villagers --crop 517,3,1020,507
+# --crop x0,y0,x1,y1 takes one 2x2 turnaround out of a bigger sheet that holds several.
 import sys, os
 import numpy as np
 from PIL import Image
@@ -35,8 +37,9 @@ def key_out(rgb):
     out[ring] = np.clip(fix[ring], 0, 255)
     return np.dstack([out, alpha * 255]).astype(np.uint8)
 
-def main(sheet, name, height):
+def main(sheet, name, height, out='assets/monsters', crop=None):
     im = np.array(Image.open(sheet).convert('RGB'))
+    if crop: x0, y0, x1, y1 = crop; im = im[y0:y1, x0:x1]
     H, W = im.shape[:2]; h2, w2 = H // 2, W // 2
     cells = [im[:h2, :w2], im[:h2, w2:], im[h2:, :w2], im[h2:, w2:]]
     cut = []
@@ -50,11 +53,14 @@ def main(sheet, name, height):
         ys, xs = np.nonzero(rgba[..., 3])
         cut.append(Image.fromarray(rgba[ys.min():ys.max() + 1, xs.min():xs.max() + 1]))
     scale = height * RES / cut[0].height                  # one scale for all four, set by the front view
-    os.makedirs('assets/monsters', exist_ok=True)
+    os.makedirs(out, exist_ok=True)
     for f, img in zip(FACINGS, cut):
-        out = img.resize((max(1, round(img.width * scale)), max(1, round(img.height * scale))), Image.LANCZOS)
-        out.save(f'assets/monsters/{name}-{f}.png')
-        print(f'{name}-{f}: {out.size[0] // RES}x{out.size[1] // RES} on screen')
+        pic = img.resize((max(1, round(img.width * scale)), max(1, round(img.height * scale))), Image.LANCZOS)
+        pic.save(f'{out}/{name}-{f}.png')
+        print(f'{name}-{f}: {pic.size[0] // RES}x{pic.size[1] // RES} on screen')
 
 if __name__ == '__main__':
-    main(sys.argv[1], sys.argv[2], float(sys.argv[3]))
+    import argparse
+    a = argparse.ArgumentParser(); a.add_argument('sheet'); a.add_argument('name'); a.add_argument('height', type=float)
+    a.add_argument('--out', default='assets/monsters'); a.add_argument('--crop', type=lambda v: [int(n) for n in v.split(',')])
+    o = a.parse_args(); main(o.sheet, o.name, o.height, o.out, o.crop)
