@@ -71,7 +71,7 @@ export class Room extends Phaser.Scene {
         if (Math.hypot(fx, fy) > 1e-3) v.look = Math.abs(fx) > Math.abs(fy) * 1.2 ? (fx < 0 ? 'left' : 'right') : fy < 0 ? 'back' : 'front';
         v.img.setTexture(T.art + '-' + v.look);
       } else v.img.setFlipX(e.face * T.faces < 0);
-      const flap = T.ai === 'flutter' && T.art ? 1 + Math.sin(g.time * 22 + e.t) * .12 : 1;   // wings beating
+      const flap = T.ai === 'flutter' ? 1 + Math.sin(g.time * 22 + e.t) * .12 : T.ai === 'swoop' && e.lift > 10 ? 1 + Math.sin(g.time * 9) * .08 : 1;   // wings beating
       v.img.setPosition(e.x + wob, e.y - e.lift - hop).setDepth(e.y)
         .setScale(s * (2 - sq) * flap, s * sq * (2 - flap))
         .setAlpha(e.spawn > 0 ? Math.max(0, 1 - e.spawn / .5) : T.ai === 'drift' ? .75 : 1);

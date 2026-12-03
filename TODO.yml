@@ -178,7 +178,7 @@ tasks:
       - {name: yeti, status: done, plays: "big and slow, ground slam (a mini-boss)"}
 
   - id: bosses
-    status: todo
+    status: done
     file: art/raw/bosses/<name>.png
     reference: art/raw/boss-concept.png
     what: >
@@ -193,7 +193,8 @@ tasks:
       - {name: mothman, area: "ruined town under a red moon", plays: "flies above the fight, swoops down, eye-spot wings flash before a dive"}
       - {name: manticore, area: "sun-baked ruins with tattered banners", plays: "pounces; its scorpion tail fires spikes in a spread"}
     notes:
-      - "Areas taken from the backgrounds on the boss concept sheet; confirmed. In the game now with stand-in art and their own attacks."
+      - "Areas taken from the backgrounds on the boss concept sheet; confirmed."
+      - "All four sheets in (art/raw/bosses/). Every side view was drawn facing the other way: cut with --swap-sides."
 
   - id: villagers
     status: in progress

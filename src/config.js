@@ -38,11 +38,11 @@ export const ETYPES = {
   zombie: {art: 'zombie', h: 66, ai: 'chase', hp: 6, speed: 58, r: 17, mass: 1.4, touch: 1, coins: 2},
   hoppingCorpse: {art: 'hopping-corpse', h: 64, ai: 'hop', hp: 4, speed: 260, r: 16, mass: 1, touch: 1, coins: 2},
   chupacabra: {art: 'chupacabra', h: 48, ai: 'dash', hp: 3, speed: 430, r: 16, mass: 1, touch: 1, coins: 1},
-  // bosses, one per region: Tiny Dungeon stand-ins until their sheets come (tint: a colour wash to tell them apart)
-  wendigo: {tile: 87, scale: 6, tint: 0xf2e8d8, ai: 'brute', summons: 'bat', hp: 45, speed: 58, r: 34, mass: 4, boss: true, coins: 12, name: 'The Wendigo'},
-  tikbaling: {tile: 85, scale: 6, tint: 0xe0c8a8, ai: 'charge', hp: 45, speed: 560, r: 32, mass: 4, touch: 2, boss: true, coins: 12, name: 'The Tikbaling'},
-  mothman: {tile: 120, scale: 6, tint: 0x9a7f90, ai: 'swoop', hp: 40, speed: 120, r: 32, mass: 4, fly: true, boss: true, coins: 12, name: 'Mothman'},
-  manticore: {tile: 110, scale: 6, tint: 0xf4bf6a, ai: 'pounce', hp: 45, speed: 70, r: 34, mass: 4, touch: 1, boss: true, coins: 12, name: 'The Manticore'},
+  // bosses, one per region
+  wendigo: {art: 'wendigo', h: 140, ai: 'brute', summons: 'bat', hp: 45, speed: 58, r: 34, mass: 4, boss: true, coins: 12, name: 'The Wendigo'},
+  tikbaling: {art: 'tikbaling', h: 126, ai: 'charge', hp: 45, speed: 560, r: 32, mass: 4, touch: 2, boss: true, coins: 12, name: 'The Tikbaling'},
+  mothman: {art: 'mothman', h: 120, ai: 'swoop', hp: 40, speed: 120, r: 32, mass: 4, fly: true, boss: true, coins: 12, name: 'Mothman'},
+  manticore: {art: 'manticore', h: 120, ai: 'pounce', hp: 45, speed: 70, r: 34, mass: 4, touch: 1, boss: true, coins: 12, name: 'The Manticore'},
 };
 
 export const FONT = '"Lilita One", system-ui, sans-serif';
