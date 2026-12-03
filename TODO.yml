@@ -211,7 +211,7 @@ tasks:
       - "Strips work fine. A soft pink glow around figures is keyed out too."
 
   - id: props
-    status: optional
+    status: in progress
     file: assets/props/<name>.png
     what: >
       Props are drawn in code for now (src/props.js) and look fine. Any of them can be swapped for drawn art:
@@ -228,6 +228,8 @@ tasks:
       - {name: statue, size: "44x76", note: "a gargoyle on a plinth"}
       - {name: grave, size: "32x50"}
       - {name: cross, size: "36x52"}
+      # done (art/raw/props/sheet-1.png, cut with tools/cut_props.py): chest, chest-open, big-chest, big-chest-open,
+      # key, heart, barrel, crate, pot, statue, grave, cross. Still code-drawn: the five dungeon entrances.
       - {name: entrance-frost, size: "400x260", note: "Frostwood's dungeon: an icy cave mouth; the dark opening is 116 wide at the bottom middle"}
       - {name: entrance-ruins, size: "400x260", note: "Old Ruins: a mossy temple front"}
       - {name: entrance-town, size: "400x260", note: "Red Moon Town: a crypt with red banners"}

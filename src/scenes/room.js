@@ -63,7 +63,7 @@ export class Room extends Phaser.Scene {
     const ch = room.chest;
     this.chest.setVisible(!!(ch && room.chestShown));
     const put = (img, name, x, y, s = 1) => { const t = propTexture(this, name, this.st, this.lookId); img.setTexture(t.key).setOrigin(t.ox, t.oy).setScale(t.scale * s).setPosition(x, y).setDepth(y); };
-    if (ch && room.chestShown) put(this.chest, (ch.big ? 'big-chest' : 'chest') + (ch.open ? '-open' : ''), ch.x, ch.y, ch.big ? 1.3 : 1);
+    if (ch && room.chestShown) put(this.chest, (ch.big ? 'big-chest' : 'chest') + (ch.open ? '-open' : ''), ch.x, ch.y, ch.big ? 1.25 : 1);
     const it = room.item, show = !!(it && it.shown && !it.taken);
     this.key.setVisible(show);
     if (show) put(this.key, 'key', it.x, it.y - Math.abs(Math.sin(g.time * 3)) * 6);

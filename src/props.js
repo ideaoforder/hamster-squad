@@ -9,7 +9,8 @@
 // Breakable props (crates, barrels, pots) can be smashed by any attack and may drop a coin or a heart.
 import {OUT, shape, fillOnly, line, rr, el, shadow, shade} from './kit.js';
 
-export const PROP_FILES = [];   // e.g. ['chest', 'statue'] once assets/props/chest.png etc. exist
+export const PROP_FILES = ['chest', 'chest-open', 'big-chest', 'big-chest-open', 'key', 'heart', 'barrel', 'crate', 'pot', 'statue', 'grave', 'cross'];
+const ALIAS = {crate2: 'crate'};   // props that share another's picture when it's drawn art
 
 // name: [canvas w, h, origin x, origin y (its feet), painter(ctx, look), breakable]
 const TILE = [64, 84, 32, 74];
@@ -39,11 +40,21 @@ export const breakable = name => !!(PROPS[name] && PROPS[name][5]);
 // Make (once) and return the texture for a prop in a look: {key, ox, oy, scale}. RES: pictures are
 // made at 2x for crisp edges. lookId names the look (a region), so each look is made once.
 export function propTexture(scene, name, look, lookId = 'plain') {
-  const [w, h, ox, oy, paint] = PROPS[name];
-  if (PROP_FILES.includes(name) && scene.textures.exists('propfile-' + name)) {
-    const img = scene.textures.get('propfile-' + name).getSourceImage();
-    return {key: 'propfile-' + name, ox: .5, oy: 1, scale: .5, w: img.width / 2, h: img.height / 2};
+  const file = PROP_FILES.includes(ALIAS[name] || name) && 'propfile-' + (ALIAS[name] || name);
+  if (file && scene.textures.exists(file)) {   // drawn art, with a soft shadow under it like the code-drawn ones
+    const key = 'prop-' + name + '-file';
+    if (!scene.textures.exists(key)) {
+      const img = scene.textures.get(file).getSourceImage(), w = img.width, h = img.height, pad = 16;
+      const c = document.createElement('canvas'); c.width = w + pad * 2; c.height = h + pad;
+      const ctx = c.getContext('2d'); ctx.fillStyle = 'rgba(40,20,10,.28)';
+      ctx.beginPath(); ctx.ellipse(c.width / 2, h - 4, w * .42, Math.max(8, w * .12), 0, 0, Math.PI * 2); ctx.fill();
+      ctx.drawImage(img, pad, 0);
+      scene.textures.addCanvas(key, c);
+    }
+    const src = scene.textures.get(key).getSourceImage();
+    return {key, ox: .5, oy: (src.height - 16) / src.height, scale: .5, w: src.width / 2, h: src.height / 2};
   }
+  const [w, h, ox, oy, paint] = PROPS[name];
   const key = 'prop-' + name + '-' + lookId;
   if (!scene.textures.exists(key)) {
     const c = document.createElement('canvas'); c.width = w * 2; c.height = h * 2;
@@ -59,6 +70,7 @@ export function addProp(scene, name, x, y, look, lookId) {
 }
 // Load any drawn prop pictures (call from a scene's preload).
 export function loadPropFiles(scene) { for (const n of PROP_FILES) scene.load.image('propfile-' + n, 'assets/props/' + n + '.png'); }
+// (drawn art is shared by every region; the code-drawn versions take the region's stone)
 
 const STONE = {wall: ['#9a96a1', '#7d7986', '#5f5b68', '#b8b4bf'], floor: ['#8d8994'], accent: ''};
 

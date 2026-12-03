@@ -35,6 +35,8 @@ iPads with controllers, up to 4 players.
 - `art/sketches/`: drawings the game is built from.
 - `tools/extract_worn.py <facing> <sheet>`: cuts gear out of a dressed 4x4 sheet into `assets/gear/worn/`.
   Hand nudges go in `assets/gear/worn/adjust.json`, dye colour families in `assets/gear/worn/dyes.json`.
+- `tools/cut_props.py <sheet> rows,cols name:height ...`: cuts a grid of single props on magenta into `assets/props/`
+  (then list them in `PROP_FILES` in `src/props.js`).
 - `tools/cut_turnaround.py <sheet> <name> <height> [--out dir] [--crop x0,y0,x1,y1]`: cuts a 2x2 magenta turnaround
   (front, back, left, right) into four pictures: monsters into `assets/monsters/` (`art` in `ETYPES`), villagers into
   `assets/villagers/`.
