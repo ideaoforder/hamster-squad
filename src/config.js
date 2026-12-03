@@ -26,19 +26,25 @@ export const LOOKS = [
 // frames (`tile`, drawn at `scale`; 3 = one 48 px tile). ai picks the behaviour in Game.updateEnemy.
 // touch: hurts on contact. fly: ignores props. faces: -1 if the tile art faces left.
 export const ETYPES = {
-  slime: {tile: 108, ai: 'hop', hp: 3, speed: 260, r: 16, mass: 1, touch: 1, coins: 1},
-  rat: {tile: 123, ai: 'chase', hp: 2, speed: 110, r: 15, mass: .8, touch: 1, coins: 1},
+  // drawn
   bat: {art: 'eyeball-bat', h: 34, ai: 'flutter', hp: 1, speed: 150, r: 14, mass: .6, touch: 1, fly: true, coins: 1},
-  spider: {tile: 122, ai: 'dash', hp: 3, speed: 430, r: 16, mass: 1, touch: 1, coins: 1},
-  ghost: {tile: 121, ai: 'drift', hp: 4, speed: 55, r: 16, mass: 1, touch: 1, fly: true, coins: 2},
   skeleton: {art: 'skeleton', h: 68, ai: 'melee', hp: 5, speed: 82, r: 18, mass: 1.3, coins: 2},
   octo: {art: 'octo-eyeball', h: 58, ai: 'ranged', hp: 5, speed: 55, r: 22, mass: 1.6, touch: 1, coins: 3},
-  crab: {tile: 110, ai: 'melee', hp: 5, speed: 85, r: 18, mass: 1.5, coins: 2},
-  mage: {tile: 111, ai: 'ranged', hp: 3, speed: 75, r: 16, mass: 1, coins: 2},
-  cyclops: {tile: 109, ai: 'brute', hp: 40, speed: 62, r: 36, mass: 4, scale: 6, boss: true, coins: 12},
+  // Tiny Dungeon stand-ins until their sheets come (tint: a colour wash to tell them apart)
+  ghost: {tile: 121, ai: 'drift', hp: 4, speed: 55, r: 16, mass: 1, touch: 1, fly: true, coins: 2},
+  yeti: {tile: 109, scale: 4.5, tint: 0xdfe8ff, ai: 'brute', hp: 14, speed: 55, r: 26, mass: 3, coins: 4},
+  troll: {tile: 111, tint: 0xb8e0a0, ai: 'ranged', hp: 4, speed: 75, r: 16, mass: 1, coins: 2},
+  werewolf: {tile: 124, scale: 3.5, ai: 'melee', hp: 6, speed: 105, r: 18, mass: 1.4, coins: 2},
+  booHag: {tile: 84, tint: 0xe0d0ff, ai: 'ranged', hp: 4, speed: 65, r: 16, mass: 1, fly: true, coins: 2},
+  zombie: {tile: 112, tint: 0xa8e0a0, ai: 'chase', hp: 6, speed: 58, r: 17, mass: 1.4, touch: 1, coins: 2},
+  hoppingCorpse: {tile: 100, tint: 0xc4ccff, ai: 'hop', hp: 4, speed: 260, r: 16, mass: 1, touch: 1, coins: 2},
+  chupacabra: {tile: 122, tint: 0xc0a0d0, ai: 'dash', hp: 3, speed: 430, r: 16, mass: 1, touch: 1, coins: 1},
+  // bosses, one per region (stand-ins for now)
+  wendigo: {tile: 87, scale: 6, tint: 0xf2e8d8, ai: 'brute', summons: 'bat', hp: 45, speed: 58, r: 34, mass: 4, boss: true, coins: 12, name: 'The Wendigo'},
+  tikbaling: {tile: 85, scale: 6, tint: 0xe0c8a8, ai: 'charge', hp: 45, speed: 560, r: 32, mass: 4, touch: 2, boss: true, coins: 12, name: 'The Tikbaling'},
+  mothman: {tile: 120, scale: 6, tint: 0x9a7f90, ai: 'swoop', hp: 40, speed: 120, r: 32, mass: 4, fly: true, boss: true, coins: 12, name: 'Mothman'},
+  manticore: {tile: 110, scale: 6, tint: 0xf4bf6a, ai: 'pounce', hp: 45, speed: 70, r: 34, mass: 4, touch: 1, boss: true, coins: 12, name: 'The Manticore'},
 };
-// Which monsters a room can hold, by how deep it is (rooms away from the entrance).
-export const TIERS = [['slime', 'rat', 'bat'], ['slime', 'rat', 'bat', 'spider', 'skeleton', 'crab'], ['skeleton', 'octo', 'spider', 'mage', 'ghost', 'bat', 'crab']];
 
 export const FONT = '"Lilita One", system-ui, sans-serif';
 export const hex = c => parseInt(c.slice(1), 16);   // '#rrggbb' -> 0xrrggbb for Phaser

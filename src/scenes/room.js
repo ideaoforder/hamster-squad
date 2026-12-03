@@ -5,6 +5,7 @@ import {FONT, hex} from '../config.js';
 import {drawParty, forgetUnseen} from './party.js';
 import {showTouch} from '../input.js';
 import {TS, COLS, ROWS, TILE, LANE, roomTiles, etype} from '../dungeon.js';
+import {REGIONS} from '../regions.js';
 
 const TAU = Math.PI * 2, PX = TS / 16;   // tiles are 16 px art drawn at 3x
 
@@ -30,7 +31,8 @@ export class Room extends Phaser.Scene {
     const fresh = this.built === null || !this.built.startsWith(this.g.roomSeq + ':');
     this.built = sig;
     this.tiles.removeAll(true); for (const t of this.things) t.destroy(); this.things = [];
-    const {under, over} = roomTiles(room, room.cleared), tile = (c, r, f) => this.add.image(c * TS, r * TS, 'td', f).setOrigin(0).setScale(PX);
+    const tint = REGIONS[this.g.dungeon.region].tint;   // each region's stone has its own colour
+    const {under, over} = roomTiles(room, room.cleared), tile = (c, r, f) => this.add.image(c * TS, r * TS, 'td', f).setOrigin(0).setScale(PX).setTint(tint);
     for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
       this.tiles.add(tile(c, r, under[r][c]));
       if (over[r][c] >= 0) this.tiles.add(tile(c, r, over[r][c]));
@@ -73,7 +75,7 @@ export class Room extends Phaser.Scene {
       v.img.setPosition(e.x + wob, e.y - e.lift - hop).setDepth(e.y)
         .setScale(s * (2 - sq) * flap, s * sq * (2 - flap))
         .setAlpha(e.spawn > 0 ? Math.max(0, 1 - e.spawn / .5) : T.ai === 'drift' ? .75 : 1);
-      if (e.flash > 0) v.img.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL); else v.img.clearTint().setTintMode(Phaser.TintModes.MULTIPLY);
+      if (e.flash > 0) v.img.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL); else v.img.setTint(T.tint || 0xffffff).setTintMode(Phaser.TintModes.MULTIPLY);
     }
     // projectiles and coins
     for (const q of g.projs) {
@@ -96,17 +98,16 @@ export class Room extends Phaser.Scene {
     const u = this.under, room = g.room; u.clear();
     for (const e of g.enemies) { const T = etype(e.type); if (e.spawn > 0) continue;
       u.fillStyle(0x000000, .28); u.fillEllipse(e.x, e.y - 2, T.r * 2.2 * (1 - Math.min(.4, e.lift / 80)), T.r * .8); }
-    for (const e of g.enemies) {
+    for (const e of g.enemies) {   // warnings: where an attack is about to land
       if (e.windup <= 0) continue; const t = 1 - e.windup / e.windMax, T = etype(e.type);
-      if (T.ai === 'ranged' || T.ai === 'dash') {   // dashed aim line
-        const y0 = T.ai === 'dash' ? e.y - 8 : g.bodyY(e), len = T.ai === 'dash' ? 150 : 400;
-        u.lineStyle(2, 0xff5050, .2 + .5 * t);
-        for (let s = 0; s < len; s += 12) { u.beginPath(); u.moveTo(e.x + e.aimX * s, y0 + e.aimY * s); u.lineTo(e.x + e.aimX * (s + 6), y0 + e.aimY * (s + 6)); u.strokePath(); }
-      } else {
-        const brute = T.ai === 'brute', R = brute ? 74 : 30, off = brute ? 44 : 28, x = e.x + e.aimX * off, y = e.y + e.aimY * off;
-        u.fillStyle(0xff3c3c, .12 + .3 * t); u.fillCircle(x, y, R);
-        u.lineStyle(2, 0xff5a5a, .4 + .5 * t); u.strokeCircle(x, y, R * t);
-      }
+      const dashed = (y0, a, len) => { const cx = Math.cos(a), cy = Math.sin(a); u.lineStyle(2, 0xff5050, .2 + .5 * t);
+        for (let s = 0; s < len; s += 12) { u.beginPath(); u.moveTo(e.x + cx * s, y0 + cy * s); u.lineTo(e.x + cx * (s + 6), y0 + cy * (s + 6)); u.strokePath(); } };
+      const zone = (x, y, R) => { u.fillStyle(0xff3c3c, .12 + .3 * t); u.fillCircle(x, y, R); u.lineStyle(2, 0xff5a5a, .4 + .5 * t); u.strokeCircle(x, y, R * t); };
+      const a = Math.atan2(e.aimY, e.aimX);
+      if (e.tele === 'line') dashed(T.ai === 'ranged' ? g.bodyY(e) : e.y - 8, a, e.teleLen);
+      else if (e.tele === 'fan') for (let i = -2; i <= 2; i++) dashed(g.bodyY(e), a + i * .24, e.teleLen);
+      else if (e.tele === 'spot') zone(e.tx, e.ty, e.teleR);
+      else zone(e.x + e.aimX * e.teleOff, e.y + e.aimY * e.teleOff, e.teleR);
     }
     for (const p of g.players) if (p.down) {
       u.lineStyle(4, 0xffffff, .25); u.strokeCircle(p.x, p.y - 16, 30);
@@ -134,6 +135,10 @@ export class Room extends Phaser.Scene {
     for (const p of g.players) {
       if (p.spin > 0) { o.lineStyle(4, 0xffffff, .55); for (let k = 0; k < 3; k++) { const a = g.time * 22 + k * TAU / 3; o.beginPath(); o.arc(p.x, p.y - 20, 56, a, a + 1); o.strokePath(); } }
       if (p.ram > 0) { o.fillStyle(0xffb450, .25); for (let k = 1; k < 4; k++) o.fillCircle(p.x - p.rdx * k * 16, p.y - 20 - p.rdy * k * 16, 16 - k * 3); }
+    }
+    for (const e of g.enemies) if (e.stun > 0) {   // dizzy stars
+      const T = etype(e.type); o.fillStyle(0xffe066, 1);
+      for (let k = 0; k < 3; k++) { const a = g.time * 6 + k * TAU / 3; o.fillCircle(e.x + Math.cos(a) * 30, e.y - T.h - 4 + Math.sin(a) * 9, 4); }
     }
     for (const e of g.enemies) if (e.hp < e.maxHp && e.spawn <= 0) {
       const T = etype(e.type), w = T.boss ? 80 : 28, y = e.y - e.lift - T.h - 8;

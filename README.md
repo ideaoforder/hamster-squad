@@ -6,12 +6,14 @@ iPads with controllers, up to 4 players.
 
 - `index.html`: the game (Phaser 4, vendored in `vendor/`). Code in `src/`:
   - `game.js`: the rules (players, classes, monsters, rooms, combat, pause) as plain data and logic, no drawing.
-  - `dungeon.js`: dungeon floors generated from a seed: screen-sized rooms joined by doors, a treasure room,
+  - `dungeon.js`: a region's dungeon floor, generated from a seed: screen-sized rooms joined by doors, a treasure room,
     a boss room; doors shut until a room's monsters are beaten. Drawn with Kenney's Tiny Dungeon tiles for now.
   - `wardrobe.js`: the dress-up screen's logic (class, hat, shirt, back, shoes, fur, primary, accent); looks saved per player slot.
   - `kit.js`: the scene kit: code-drawn places and props in the hamsters' style (house inside and out, wardrobe,
     dresser, mirror, rug, grass, path, trees, bushes, rocks, flowers, dungeon gate).
-  - `areas.js`: places as data: the hamster house (from `art/sketches/`) and the meadow, generated from a seed.
+  - `areas.js`: places as data: the hamster house (from `art/sketches/`), the meadow, and the four regions, generated from seeds.
+  - `regions.js`: the four regions around the meadow (Frostwood, Old Ruins, Red Moon Town, Sunscorch Ruins): their colours,
+    monsters, boss and dungeon tint. Each boss rules one region; its dungeon is at the region's far end.
   - `paint.js`: code-drawn small things (coins, arrows, magic orbs).
   - `actors.js`: live sprites redrawn each frame: hamsters via `hamster-rig.js`.
   - `scenes/`: `boot` (load and bake), `area` (house and meadow, camera follows the party), `room` (a dungeon room, its monsters and the map),

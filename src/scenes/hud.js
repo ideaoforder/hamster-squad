@@ -105,7 +105,7 @@ export class Hud extends Phaser.Scene {
     }
     // banners and screens
     this.banner.setText(g.banner.t > 0 ? g.banner.text : '').setAlpha(Math.min(1, Math.max(0, g.banner.t * 2)));
-    this.again.setText(g.portal && g.area === 'dungeon' ? 'Step into the gold swirl to go home' : '');
+    this.again.setText(g.portal && g.area === 'dungeon' ? 'Step into the gold swirl to leave the dungeon' : '');
     if (g.area === 'dungeon' && !title) this.drawMap(g);
     this.shade.setVisible(title || over).setFillStyle(0x0f0a16, title ? .7 : .6);
     this.title.setVisible(title);

@@ -7,8 +7,9 @@
 //   exits           [{x, y, w, h, to, entry}]: walk in, and the whole party travels
 //   entries         {name: [x, y]}: where a party arriving by that name appears
 //   interact        [{kind, x, y, r, label}]: press attack nearby (the wardrobe)
-// The house is laid out from the drawing in art/sketches/; the meadow is generated from a seed.
+// The house is laid out from the drawing in art/sketches/; the meadow and the four regions are generated from seeds.
 import {rng} from './kit.js';
+import {REGIONS, REGION_IDS} from './regions.js';
 
 // ---------- the hamster house (art/sketches/house-inside.jpg) ----------
 // What each kind of furniture blocks: [width, depth] of its footprint behind its base, at full size.
@@ -48,53 +49,108 @@ function house() {
   };
 }
 
-// ---------- the meadow outside (generated) ----------
-// The house (art/sketches/house-outside.jpg) sits near the top; a winding path runs to the dungeon
-// gate; trees ring the edges and dot the grass; bushes, rocks and flowers fill in, kept off the path.
-function meadow(seed = 20261202) {
-  const r = rng(seed), w = 1920, h = 1280;
-  const door = [520, 380], gate = [1500, 1060];
-  // path: from the house door to the dungeon gate, bending through two wandering midpoints
-  const mid1 = [760 + r() * 200, 560 + r() * 160], mid2 = [1100 + r() * 220, 820 + r() * 120];
-  const path = [];
-  const ctrl = [[door[0], door[1] + 30], mid1, mid2, [gate[0], gate[1] - 10]];
-  for (let i = 0; i < ctrl.length - 1; i++) for (let t = 0; t < 1; t += .1) {   // Catmull-Rom through the control points
+// ---------- outdoors (generated) ----------
+// A stretch of countryside from a seed: paths wind from a hub (the house door, or the dungeon gate)
+// out to each end; trees ring the edges with gaps where the paths leave; trees, bushes and rocks
+// dot the ground, kept off the paths. The meadow is the hub of the world; each region (src/regions.js)
+// is one of these with its own colours, trees and a dungeon gate.
+const W0 = 1920, H0 = 1280, IN = 110;
+const OPPOSITE = {north: 'south', south: 'north', east: 'west', west: 'east'};
+// A point on an edge, how far in from it you arrive, and the strip that takes you through it.
+function edge(side, along, w, h) {
+  const at = {north: [along, 0], south: [along, h], west: [0, along], east: [w, along]}[side];
+  const inside = {north: [along, IN], south: [along, h - IN], west: [IN, along], east: [w - IN, along]}[side];
+  const strip = {north: {x: along - 80, y: 40, w: 160, h: 30}, south: {x: along - 80, y: h - 50, w: 160, h: 40},
+    west: {x: 15, y: along - 80, w: 30, h: 160}, east: {x: w - 45, y: along - 80, w: 30, h: 160}}[side];
+  return {at, inside, strip};
+}
+// A Catmull-Rom curve from a to b through two wandering midpoints.
+function windingPath(r, a, b) {
+  const lerp = (t, k) => a[k] + (b[k] - a[k]) * t, wob = () => (r() - .5) * 260;
+  const ctrl = [a, [lerp(.33, 0) + wob(), lerp(.33, 1) + wob()], [lerp(.66, 0) + wob(), lerp(.66, 1) + wob()], b], path = [];
+  for (let i = 0; i < ctrl.length - 1; i++) for (let t = 0; t < 1; t += .1) {
     const p0 = ctrl[Math.max(0, i - 1)], p1 = ctrl[i], p2 = ctrl[i + 1], p3 = ctrl[Math.min(ctrl.length - 1, i + 2)], t2 = t * t, t3 = t2 * t;
     path.push([0, 1].map(k => .5 * (2 * p1[k] + (-p0[k] + p2[k]) * t + (2 * p0[k] - 5 * p1[k] + 4 * p2[k] - p3[k]) * t2 + (-p0[k] + 3 * p1[k] - 3 * p2[k] + p3[k]) * t3)));
   }
-  path.push(ctrl[ctrl.length - 1]);
-  const distToPath = (x, y) => Math.min(...path.slice(0, -1).map((a, i) => { const b = path[i + 1], dx = b[0] - a[0], dy = b[1] - a[1], L = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / L)); return Math.hypot(x - a[0] - dx * t, y - a[1] - dy * t); }));
-  const keepOut = [{x: door[0] - 260, y: door[1] - 380, w: 520, h: 470}, {x: gate[0] - 230, y: gate[1] - 200, w: 460, h: 280}];
+  path.push(b);
+  return path;
+}
+
+// o: {id, seed, look: {ground, path, trees, bush, dead}, hub: [x, y], house, gate: {at, label, mound, to, entry},
+//     ends: [{side, along, to, entry, name, sign}]}
+function outdoors(o) {
+  const r = rng(o.seed), w = W0, h = H0, L = o.look || {};
+  const props = [], solids = [], placed = [], keepOut = [], exits = [], entries = {}, paths = [];
+  const hub = o.hub;
+  if (o.house) keepOut.push({x: hub[0] - 260, y: hub[1] - 380, w: 520, h: 470});
+  if (o.gate) keepOut.push({x: o.gate.at[0] - 230, y: o.gate.at[1] - 200, w: 460, h: 280});
+  for (const e of o.ends) {
+    const E = edge(e.side, e.along, w, h); e.E = E;
+    keepOut.push({x: E.inside[0] - 150, y: E.inside[1] - 150, w: 300, h: 300});
+    paths.push(windingPath(r, [hub[0], hub[1] + 30], E.at));
+    exits.push({...E.strip, to: e.to, entry: e.entry});
+    entries[e.name] = E.inside;
+  }
+  const segs = paths.flatMap(p => p.slice(0, -1).map((a, i) => [a, p[i + 1]]));
+  const distToPath = (x, y) => Math.min(...segs.map(([a, b]) => { const dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / L2)); return Math.hypot(x - a[0] - dx * t, y - a[1] - dy * t); }));
   const inKeepOut = (x, y, m = 0) => keepOut.some(k => x > k.x - m && x < k.x + k.w + m && y > k.y - m && y < k.y + k.h + m);
-  const props = [], solids = [], placed = [];
   const free = (x, y, d) => placed.every(([px, py, pd]) => Math.hypot(px - x, py - y) > Math.max(d, pd));
-  const put = (kind, x, y, d, solidR) => { props.push({kind, x, y, v: Math.floor(r() * 3)}); placed.push([x, y, d]); if (solidR) solids.push({x, y: y - 4, r: solidR}); };
-  // a ring of trees along the edges, so the meadow feels enclosed
-  for (let x = 40; x < w; x += 90 + r() * 40) { for (const y of [70 + r() * 30, h - 20 - r() * 30]) if (!inKeepOut(x, y, 40) && free(x, y, 70)) put('tree', x, y, 70, 20); }
-  for (let y = 160; y < h - 60; y += 90 + r() * 40) { for (const x of [40 + r() * 30, w - 40 - r() * 30]) if (!inKeepOut(x, y, 40) && free(x, y, 70)) put('tree', x, y, 70, 20); }
-  // scattered trees, bushes and rocks, kept off the path and away from the house and gate
+  const put = (kind, x, y, d, solidR, extra) => { props.push({kind, x, y, v: Math.floor(r() * 3), ...extra}); placed.push([x, y, d]); if (solidR) solids.push({x, y: y - 4, r: solidR}); };
+  // the area's kinds of tree, by weight
+  const treeKinds = (L.trees || [['tree', 1]]).flatMap(([k, n]) => Array(n).fill(k)), aTree = () => treeKinds[Math.floor(r() * treeKinds.length)];
+  // a ring of trees along the edges, so it feels enclosed
+  for (let x = 40; x < w; x += 90 + r() * 40) { for (const y of [70 + r() * 30, h - 20 - r() * 30]) if (!inKeepOut(x, y, 40) && free(x, y, 70) && distToPath(x, y) > 70) put(aTree(), x, y, 70, 20); }
+  for (let y = 160; y < h - 60; y += 90 + r() * 40) { for (const x of [40 + r() * 30, w - 40 - r() * 30]) if (!inKeepOut(x, y, 40) && free(x, y, 70) && distToPath(x, y) > 70) put(aTree(), x, y, 70, 20); }
+  // signposts where the paths leave, so you know where they go
+  for (const e of o.ends) if (e.sign) { const [ix, iy] = e.E.inside, s = e.side === 'north' || e.side === 'south' ? [ix + 110, iy] : [ix, iy - 70];
+    put('sign', s[0], s[1], 60, 10, {label: e.sign}); }
+  // scattered trees, bushes and rocks, kept off the paths and away from the house and gate
   const scatter = (kind, n, d, pathGap, solidR) => { for (let tries = 0, k = 0; k < n && tries < n * 40; tries++) {
-    const x = 120 + r() * (w - 240), y = 150 + r() * (h - 260);
-    if (distToPath(x, y) < pathGap || inKeepOut(x, y, 30) || !free(x, y, d)) continue; put(kind, x, y, d, solidR); k++; } };
+    const x = 120 + r() * (w - 240), y = 150 + r() * (h - 260), kd = kind === 'tree' ? aTree() : kind;
+    if (distToPath(x, y) < pathGap || inKeepOut(x, y, 30) || !free(x, y, d)) continue; put(kd, x, y, d, solidR); k++; } };
   scatter('tree', 16, 130, 110, 20); scatter('bush', 22, 70, 70, 18); scatter('rock', 10, 70, 60, 18);
-  // flowers in clumps, painted flat into the ground
+  // flowers in clumps, painted flat into the ground (meadow only)
   const flowers = [];
-  for (let c = 0; c < 40; c++) { const cx = 80 + r() * (w - 160), cy = 120 + r() * (h - 200), col = Math.floor(r() * 5);
+  if (o.flowers) for (let c = 0; c < 40; c++) { const cx = 80 + r() * (w - 160), cy = 120 + r() * (h - 200), col = Math.floor(r() * 5);
     if (distToPath(cx, cy) < 60 || inKeepOut(cx, cy)) continue;
     for (let k = 0; k < 4 + r() * 6; k++) flowers.push([cx + (r() - .5) * 70, cy + (r() - .5) * 40, col]); }
-  props.push({kind: 'house', x: door[0], y: door[1]}, {kind: 'gate', x: gate[0], y: gate[1]});
-  // the house and the mound are solid, except a gap at the front door and under the arch
-  solids.push({x: door[0] - 160, y: door[1] - 80, w: 320, h: 50}, {x: door[0] - 160, y: door[1] - 30, w: 118, h: 34}, {x: door[0] + 42, y: door[1] - 30, w: 118, h: 34},
-    {x: gate[0] - 180, y: gate[1] - 70, w: 120, h: 76}, {x: gate[0] + 60, y: gate[1] - 70, w: 120, h: 76}, {x: gate[0] - 60, y: gate[1] - 110, w: 120, h: 60});
+  if (o.house) {   // the house is solid, except a gap at the front door
+    const [dx, dy] = hub;
+    props.push({kind: 'house', x: dx, y: dy});
+    solids.push({x: dx - 160, y: dy - 80, w: 320, h: 50}, {x: dx - 160, y: dy - 30, w: 118, h: 34}, {x: dx + 42, y: dy - 30, w: 118, h: 34});
+    exits.push({x: dx - 30, y: dy - 26, w: 60, h: 22, to: 'house', entry: 'door'});
+    entries.house = [dx, dy + 60];
+  }
+  if (o.gate) {    // the dungeon gate's mound is solid, except under the arch
+    const [gx, gy] = o.gate.at, G = o.gate;
+    props.push({kind: 'gate', x: gx, y: gy, label: G.label, mound: G.mound});
+    solids.push({x: gx - 180, y: gy - 70, w: 120, h: 76}, {x: gx + 60, y: gy - 70, w: 120, h: 76}, {x: gx - 60, y: gy - 110, w: 120, h: 60});
+    exits.push({x: gx - 50, y: gy - 40, w: 100, h: 36, to: G.to, entry: G.entry});
+    entries.gate = [gx, gy + 60];
+  }
+  // what the props look like here (trees, bushes, dead trees take the area's colours)
+  for (const p of props) p.look = L;
   return {
-    id: 'meadow', w, h, seed, bounds: {x0: 30, y0: 60, x1: w - 30, y1: h - 20},
-    ground: [{paint: 'grass', x: 0, y: 0, w, h, seed}, {paint: 'path', pts: path}, {paint: 'flowers', list: flowers}],
-    props, solids,
-    exits: [{x: door[0] - 30, y: door[1] - 26, w: 60, h: 22, to: 'house', entry: 'door'},
-      {x: gate[0] - 50, y: gate[1] - 40, w: 100, h: 36, to: 'dungeon', entry: 'start'}],
-    entries: {house: [door[0], door[1] + 60], dungeon: [gate[0], gate[1] + 60]},
-    interact: [],
+    id: o.id, name: o.name, w, h, seed: o.seed, bounds: {x0: 30, y0: 60, x1: w - 30, y1: h - 20},
+    ground: [{paint: 'grass', x: 0, y: 0, w, h, seed: o.seed, pal: L.ground}, ...paths.map((pts, i) => ({paint: 'path', pts, seed: o.seed + i, pal: L.path})), {paint: 'flowers', list: flowers}],
+    props, solids, exits, entries, interact: [],
   };
 }
 
+// The meadow: the hamster house in the top left, a path out to each region.
+const ALONG = {north: 1280, south: 1100, west: 900, east: 700};
+function meadow() {
+  return outdoors({id: 'meadow', name: 'The Meadow', seed: 20261202, hub: [520, 380], house: true, flowers: true,
+    ends: REGION_IDS.map(id => { const R = REGIONS[id]; return {side: R.side, along: ALONG[R.side], to: id, entry: 'meadow', name: id, sign: R.name}; })});
+}
+// A region: you come in from the meadow's side; its dungeon gate is at the far end.
+function region(id, k) {
+  const R = REGIONS[id], back = OPPOSITE[R.side];
+  const gate = {north: [960, 300], south: [960, 1060], west: [330, 700], east: [1590, 700]}[R.side];
+  return outdoors({id, name: R.name, seed: 777 + k * 1013, hub: gate, look: R,
+    gate: {at: gate, label: R.name.toUpperCase(), mound: R.mound, to: 'dungeon', entry: id},
+    ends: [{side: back, along: ALONG[R.side], to: 'meadow', entry: id, name: 'meadow'}]});
+}
+
 export const AREAS = {house: house(), meadow: meadow()};
+REGION_IDS.forEach((id, k) => { AREAS[id] = region(id, k); });

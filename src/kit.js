@@ -210,26 +210,30 @@ export function paintArtFrame(ctx, img, w = 120, h = 96, frame = '#d4a72c') {
 // =============== outside ===============
 
 // Grass with soft patches and tufts, filling w x h.
-export function paintGrass(ctx, w, h, seed = 3) {
+// Ground: a base colour, soft blotches and little tufts. pal: {base, blots: [a, b], tufts: [a, b]} (grass by default).
+export const GRASS = {base: '#86c66f', blots: ['#7dbd66', '#8fcd77'], tufts: ['#66a855', '#5c9c4c']};
+export function paintGrass(ctx, w, h, seed = 3, pal = GRASS) {
   const r = rng(seed);
-  ctx.fillStyle = '#86c66f'; ctx.fillRect(0, 0, w, h);
-  for (let i = 0; i < w * h / 9000; i++) fillOnly(ctx, el(ctx, r() * w, r() * h, 40 + r() * 90, 22 + r() * 40), r() < .5 ? '#7dbd66' : '#8fcd77');
+  ctx.fillStyle = pal.base; ctx.fillRect(0, 0, w, h);
+  for (let i = 0; i < w * h / 9000; i++) fillOnly(ctx, el(ctx, r() * w, r() * h, 40 + r() * 90, 22 + r() * 40), r() < .5 ? pal.blots[0] : pal.blots[1]);
   ctx.lineCap = 'round';
   for (let i = 0; i < w * h / 1400; i++) {
-    const x = r() * w, y = r() * h; ctx.strokeStyle = r() < .5 ? '#66a855' : '#5c9c4c'; ctx.lineWidth = 2;
+    const x = r() * w, y = r() * h; ctx.strokeStyle = r() < .5 ? pal.tufts[0] : pal.tufts[1]; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(x - 4, y); ctx.lineTo(x - 6, y - 7); ctx.moveTo(x, y); ctx.lineTo(x, y - 9); ctx.moveTo(x + 4, y); ctx.lineTo(x + 6, y - 7); ctx.stroke();
   }
 }
 // A dirt path along points [[x, y], ...]: wide, soft-edged, with pebbles.
-export function paintPath(ctx, pts, width = 64, seed = 5) {
+// A winding path. pal: [edge, path, middle, pebbles] (dirt by default).
+export const DIRT = ['#a8814f', '#d9b27c', '#e4c08d', '#b9a184'];
+export function paintPath(ctx, pts, width = 64, seed = 5, pal = DIRT) {
   const r = rng(seed), trace = () => { ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); for (const [x, y] of pts.slice(1)) ctx.lineTo(x, y); };
   ctx.lineJoin = ctx.lineCap = 'round';
-  trace(); ctx.strokeStyle = '#a8814f'; ctx.lineWidth = width + 8; ctx.stroke();
-  trace(); ctx.strokeStyle = '#d9b27c'; ctx.lineWidth = width; ctx.stroke();
-  trace(); ctx.strokeStyle = '#e4c08d'; ctx.lineWidth = width * .45; ctx.stroke();
+  trace(); ctx.strokeStyle = pal[0]; ctx.lineWidth = width + 8; ctx.stroke();
+  trace(); ctx.strokeStyle = pal[1]; ctx.lineWidth = width; ctx.stroke();
+  trace(); ctx.strokeStyle = pal[2]; ctx.lineWidth = width * .45; ctx.stroke();
   for (let i = 0; i < pts.length - 1; i++) for (let k = 0; k < 3; k++) {
     const [x0, y0] = pts[i], [x1, y1] = pts[i + 1], t = r(), x = x0 + (x1 - x0) * t + (r() - .5) * width * .7, y = y0 + (y1 - y0) * t + (r() - .5) * width * .7;
-    shape(ctx, el(ctx, x, y, 3 + r() * 3, 2 + r() * 2), '#b9a184', 1.5);
+    shape(ctx, el(ctx, x, y, 3 + r() * 3, 2 + r() * 2), pal[3], 1.5);
   }
 }
 const PETALS = ['#ffffff', '#f7d24c', '#f28ab2', '#b9a3f0', '#ff9f5a'];
@@ -240,8 +244,9 @@ export function paintFlower(ctx, x, y, c, s = 1) {
 }
 export const flowerColour = i => PETALS[i % PETALS.length];
 // A round tree: trunk and clustered canopy. Origin at the trunk's base.
-export function paintTree(ctx, v = 0) {
-  const leaf = ['#5aa64b', '#4f9a44', '#62ae4f'][v % 3], dark = '#3f7f36', hi = '#7cc463';
+// A leafy tree. pal: {leaves: [3 shades], dark, hi} (green by default; snowy and dark-woods versions in src/regions.js).
+export function paintTree(ctx, v = 0, pal = {leaves: ['#5aa64b', '#4f9a44', '#62ae4f'], dark: '#3f7f36', hi: '#7cc463'}) {
+  const leaf = pal.leaves[v % 3], dark = pal.dark, hi = pal.hi;
   shadow(ctx, 46, 14);
   shape(ctx, () => { ctx.moveTo(-12, 0); ctx.quadraticCurveTo(-8, -30, -10, -58); ctx.lineTo(10, -58); ctx.quadraticCurveTo(8, -30, 14, 0); ctx.closePath(); }, '#8a5a36');
   const blobs = [[-30, -82, 30], [28, -84, 30], [0, -108, 36], [-18, -122, 24], [20, -124, 24], [0, -70, 28]];
@@ -250,12 +255,12 @@ export function paintTree(ctx, v = 0) {
   for (const [bx, by, br] of blobs.slice(0, 5)) fillOnly(ctx, el(ctx, bx - br * .3, by - br * .35, br * .35, br * .22), hi);
 }
 // A bush, optionally with berries. Origin at its base.
-export function paintBush(ctx, v = 0) {
+export function paintBush(ctx, v = 0, pal = {leaves: ['#5aa64b'], dark: '#4b9140', hi: '#7cc463', berries: true}) {
   shadow(ctx, 30, 9);
-  for (const [bx, by, br] of [[-16, -16, 17], [14, -16, 17], [0, -28, 20]]) shape(ctx, el(ctx, bx, by, br, br * .9), '#5aa64b');
-  fillOnly(ctx, el(ctx, 0, -10, 26, 8), '#4b9140');
-  fillOnly(ctx, el(ctx, -6, -36, 7, 4), '#7cc463');
-  if (v % 2) for (const [bx, by] of [[-14, -20], [8, -30], [16, -14], [-2, -18]]) shape(ctx, el(ctx, bx, by, 3.5, 3.5), '#d9534f', 1.5);
+  for (const [bx, by, br] of [[-16, -16, 17], [14, -16, 17], [0, -28, 20]]) shape(ctx, el(ctx, bx, by, br, br * .9), pal.leaves[0]);
+  fillOnly(ctx, el(ctx, 0, -10, 26, 8), pal.dark);
+  fillOnly(ctx, el(ctx, -6, -36, 7, 4), pal.hi);
+  if (v % 2 && pal.berries) for (const [bx, by] of [[-14, -20], [8, -30], [16, -14], [-2, -18]]) shape(ctx, el(ctx, bx, by, 3.5, 3.5), '#d9534f', 1.5);
 }
 // A grey rock. Origin at its base.
 export function paintRock(ctx, v = 0) {
@@ -292,10 +297,11 @@ export function paintHouse(ctx) {
   shape(ctx, rr(ctx, -48, -4, 96, 12, 4), '#a7a4ad', 2.5);                                // step
 }
 // The dungeon entrance: a stone archway dug into a grassy mound. Origin at the doorway's bottom centre.
-export function paintDungeonGate(ctx) {
+// mound: [colour, highlight] of the hill it's dug into; label: the sign over it.
+export function paintDungeonGate(ctx, mound = ['#6fae5c', '#7dbd66'], label = 'DUNGEON') {
   shadow(ctx, 170, 30);
-  shape(ctx, () => { ctx.moveTo(-180, 6); ctx.bezierCurveTo(-170, -150, 170, -150, 180, 6); ctx.closePath(); }, '#6fae5c', 3.5);   // mound
-  fillOnly(ctx, () => { ctx.moveTo(-150, -40); ctx.bezierCurveTo(-120, -120, 120, -120, 150, -40); ctx.lineTo(150, -20); ctx.bezierCurveTo(120, -96, -120, -96, -150, -20); ctx.closePath(); }, '#7dbd66');
+  shape(ctx, () => { ctx.moveTo(-180, 6); ctx.bezierCurveTo(-170, -150, 170, -150, 180, 6); ctx.closePath(); }, mound[0], 3.5);   // mound
+  fillOnly(ctx, () => { ctx.moveTo(-150, -40); ctx.bezierCurveTo(-120, -120, 120, -120, 150, -40); ctx.lineTo(150, -20); ctx.bezierCurveTo(120, -96, -120, -96, -150, -20); ctx.closePath(); }, mound[1]);
   const stones = 9;
   for (let k = 0; k < stones; k++) {                                                       // the arch's stones
     const a0 = Math.PI + k * Math.PI / stones, a1 = a0 + Math.PI / stones;
@@ -308,6 +314,39 @@ export function paintDungeonGate(ctx) {
     shape(ctx, rr(ctx, s * 104 - 4, -70, 8, 22, 2), '#5c3b22', 2.5);
     fillOnly(ctx, el(ctx, s * 104, -78, 7, 11), '#ff8a2a'); fillOnly(ctx, el(ctx, s * 104, -76, 4, 7), '#ffd25a');
   }
-  shape(ctx, rr(ctx, -40, -150, 80, 26, 5), '#8a5230', 3);                                 // a sign
-  ctx.fillStyle = '#f2dcae'; ctx.font = 'bold 14px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillText('DUNGEON', 0, -132);
+  ctx.font = 'bold 14px system-ui, sans-serif'; const sw = Math.max(80, ctx.measureText(label).width + 24);
+  shape(ctx, rr(ctx, -sw / 2, -150, sw, 26, 5), '#8a5230', 3);                             // a sign
+  ctx.fillStyle = '#f2dcae'; ctx.textAlign = 'center'; ctx.fillText(label, 0, -132);
+}
+
+// A bare, twisty tree (snow, the red-moon town, the badlands). bark: [trunk, shade].
+export function paintDeadTree(ctx, v = 0, bark = ['#6b5446', '#54402f'], snow = false) {
+  shadow(ctx, 30, 10);
+  const lean = [-1, 1, .4][v % 3];
+  const limb = (x0, y0, x1, y1, w) => { line(ctx, [x0, y0, x1, y1], OUT, w + 5); line(ctx, [x0, y0, x1, y1], bark[0], w); };
+  shape(ctx, () => { ctx.moveTo(-11, 0); ctx.quadraticCurveTo(-6, -50, -5 + lean * 6, -96); ctx.lineTo(5 + lean * 6, -96); ctx.quadraticCurveTo(6, -50, 12, 0); ctx.closePath(); }, bark[0]);
+  limb(lean * 6, -90, -34, -128, 7); limb(lean * 6, -80, 36, -120, 7); limb(lean * 6, -96, lean * 10, -146, 6);
+  limb(-22, -112, -40, -110, 4); limb(22, -104, 44, -104, 4); limb(-30, -122, -28, -142, 4); limb(28, -114, 34, -134, 4);
+  fillOnly(ctx, () => { ctx.moveTo(4, 0); ctx.quadraticCurveTo(6, -40, 4 + lean * 4, -80); ctx.lineTo(8 + lean * 4, -80); ctx.quadraticCurveTo(10, -40, 10, 0); ctx.closePath(); }, bark[1]);
+  if (snow) for (const [x, y, rx] of [[-30, -130, 9], [30, -123, 9], [lean * 10, -150, 7], [-38, -113, 6], [42, -107, 6]]) shape(ctx, el(ctx, x, y, rx, rx * .5), '#f4f8fb', 2);
+}
+
+// A broken stone column, for ruins. stone: [face, shade].
+export function paintPillar(ctx, v = 0, stone = ['#b3aeb8', '#948f9b']) {
+  shadow(ctx, 30, 10);
+  const h = [96, 64, 120][v % 3];
+  shape(ctx, rr(ctx, -30, -14, 60, 16, 3), stone[1]);
+  shape(ctx, () => { ctx.moveTo(-20, -12); ctx.lineTo(-20, -h + 8); ctx.lineTo(-8, -h); ctx.lineTo(2, -h + 12); ctx.lineTo(12, -h + 4); ctx.lineTo(20, -h + 14); ctx.lineTo(20, -12); ctx.closePath(); }, stone[0]);
+  for (const x of [-8, 4]) fillOnly(ctx, rr(ctx, x, -h + 18, 4, h - 34, 2), stone[1]);
+  if (v % 3 === 1) shape(ctx, rr(ctx, 18, -12, 26, 12, 3), stone[0], 2.5);   // a fallen chunk
+  fillOnly(ctx, el(ctx, -10, -30, 7, 3), '#6f9a52');                          // moss
+}
+
+// A wooden signpost with a name on it.
+export function paintSign(ctx, v = 0, label = '') {
+  shadow(ctx, 24, 7);
+  shape(ctx, rr(ctx, -5, -70, 10, 72, 2), '#7a4e2c');
+  ctx.font = 'bold 15px system-ui, sans-serif'; const w = ctx.measureText(label).width + 26;
+  shape(ctx, () => { ctx.moveTo(-w / 2, -96); ctx.lineTo(w / 2 - 8, -96); ctx.lineTo(w / 2 + 6, -82); ctx.lineTo(w / 2 - 8, -68); ctx.lineTo(-w / 2, -68); ctx.closePath(); }, '#a8703f');
+  ctx.fillStyle = '#fbe9c6'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(label, -3, -81);
 }

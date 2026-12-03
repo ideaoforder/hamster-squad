@@ -7,7 +7,8 @@
 // bottom, rows 5-6 left and right. The floor between them stays clear (a cross through the room),
 // so props only go in the four corners.
 import {rng} from './kit.js';
-import {ETYPES, TIERS} from './config.js';
+import {ETYPES} from './config.js';
+import {REGIONS} from './regions.js';
 
 export const TS = 48, COLS = 20, ROWS = 11, ROOM_W = COLS * TS, ROOM_H = ROWS * TS;
 export const DIRS = {up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0]};
@@ -26,8 +27,10 @@ export const TILE = {
 
 const GRID = 5;   // the floor plan fits in a 5 x 5 grid; the entrance is bottom middle
 
-// A new dungeon floor. Each visit gets its own seed, so every trip is a different dungeon.
-export function makeDungeon(seed) {
+// A new dungeon floor for a region. Each visit gets its own seed, so every trip is a different dungeon;
+// the region decides its monsters, its boss and the colour of its stone.
+export function makeDungeon(seed, region) {
+  const REG = REGIONS[region];
   const R = rng(seed), pick = a => a[Math.floor(R() * a.length)];
   const key = (x, y) => x + ',' + y, rooms = new Map();
   const add = (x, y) => { const r = {gx: x, gy: y, doors: {}, kind: 'fight', cleared: false, visited: false}; rooms.set(key(x, y), r); return r; };
@@ -57,13 +60,15 @@ export function makeDungeon(seed) {
     r.depth = depth.get(r);
     r.props = r.kind === 'start' ? layout(R, 'statues') : r.kind === 'boss' ? layout(R, 'statues4') : layout(R, pick(['barrels', 'graves', 'statues', 'statues4', 'mixed', 'empty']));
     r.decor = decor(R, r.props);
-    const tier = TIERS[Math.min(TIERS.length - 1, Math.max(0, r.depth - 1))];
+    // near the entrance, the region's first two monsters; deeper in, its third (the big one, one per room) too
+    r.pool = REG.monsters.slice(0, r.depth >= 2 ? 3 : 2);
     const n = r.kind === 'start' ? 0 : r.kind === 'treasure' ? 2 : Math.min(5, 2 + r.depth);
-    r.enemies = Array.from({length: n}, () => pick(tier));
-    if (r.kind === 'boss') r.enemies = ['cyclops', pick(TIERS[0]), pick(TIERS[0])];
+    r.enemies = Array.from({length: n}, () => pick(r.pool));
+    const big = REG.monsters[2]; let k = 0; r.enemies = r.enemies.map(t => t === big && k++ ? REG.monsters[0] : t);
+    if (r.kind === 'boss') { r.enemies = [REG.boss]; r.pool = [REG.monsters[0]]; }
     r.chest = r.kind === 'treasure' ? {x: 480, y: 312, open: false} : null;
   }
-  return {seed, rooms, start: key(start.gx, start.gy), key, grid: GRID};
+  return {seed, region, rooms, start: key(start.gx, start.gy), key, grid: GRID};
 }
 
 // Props for the four corners, written for the top-left one and mirrored to the others.

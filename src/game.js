@@ -1,9 +1,11 @@
 // The game's rules as plain data and logic: players, areas and travel, classes, monsters, combat, pickups.
-// Areas: 'house' and 'meadow' are calm places to walk (src/areas.js); 'dungeon' is a floor of rooms
+// Areas: the house, the meadow and the four regions are calm places to walk (src/areas.js, src/regions.js);
+// 'dungeon' is a region's floor of rooms
 // (src/dungeon.js) walked one screen at a time, Zelda-style: doors shut until the room's monsters are beaten.
 // state: 'title', 'town' (in a calm area), or in the dungeon 'play' and 'over'.
 // Nothing here draws. Scenes read this state and turn it into sprites (src/scenes/room.js, hud.js).
-import {FL, FR, FT, FB, CLASSES, ORDER, TIERS} from './config.js';
+import {FL, FR, FT, FB, CLASSES, ORDER} from './config.js';
+import {REGIONS} from './regions.js';
 import {makeDungeon, roomSolids, etype, DIRS, OPP, LANE, TS} from './dungeon.js';
 import {read, deviceIds, wantsJoin, touch, pausePressed} from './input.js';
 import {stepWardrobe, newMenu, lookFor, saveLooks} from './wardrobe.js';
@@ -21,7 +23,7 @@ export class Game {
     this.players = []; this.enemies = []; this.projs = []; this.fx = []; this.drops = [];
     this.shakeReq = 0; this.paused = false;
     this.dungeon = null; this.room = null; this.solids = []; this.roomSeq = 0; this.portal = null;
-    this.trophies = +(localStorage.getItem('dungeon-hamsters-trophies') || 0);
+    this.beaten = load('dungeon-hamsters-beaten', []);   // regions whose boss is beaten
   }
 
   // ---------- effects (the scenes draw these) ----------
@@ -68,12 +70,13 @@ export class Game {
       Object.assign(p, {hp: C.hp, maxHp: C.hp, down: false, revive: 0, inv: 1, spin: 0, ram: 0, actName: null, prev: {atk: true, sp: true, swap: true}});
       p.menu.open = false;
     }
-    if (to === 'dungeon') {
-      this.dungeon = makeDungeon(Math.floor(Math.random() * 1e9)); this.state = 'play'; this.portal = null;
+    if (to === 'dungeon') {   // entry: the region whose dungeon this is
+      this.dungeon = makeDungeon(Math.floor(Math.random() * 1e9), entry); this.state = 'play'; this.portal = null;
       this.enterRoom(this.dungeon.rooms.get(this.dungeon.start), 'down');
-      this.banner = {text: 'Into the dungeon!', t: 1.8};
+      this.banner = {text: REGIONS[entry].name + ' Dungeon', t: 1.8};
     } else {
-      this.state = 'town'; this.banner = {text: '', t: 0}; this.dungeon = this.room = null;
+      this.state = 'town'; this.dungeon = this.room = null;
+      const name = to !== 'house' && AREAS[to].name; this.banner = {text: name || '', t: name ? 1.8 : 0};
       for (const p of this.players) [p.x, p.y] = this.spawnPoint(p.slot, entry);
     }
   }
@@ -94,10 +97,10 @@ export class Game {
       p.inv = Math.max(p.inv, .6); p.spin = 0; p.ram = 0;
     }
     if (!room.cleared) {
-      const list = [...room.enemies], tier = TIERS[Math.min(TIERS.length - 1, Math.max(0, room.depth - 1))];
-      for (let k = 1; k < this.players.length; k++) list.push(tier[Math.floor(Math.random() * tier.length)]);   // more hamsters, more monsters
+      const list = [...room.enemies], pool = room.pool;
+      for (let k = 1; k < this.players.length; k++) list.push(pool[Math.floor(Math.random() * pool.length)]);   // more hamsters, more monsters
       this.queue = list.map(t => ({type: t, t: .25})); this.spawnT = .6;
-      if (room.kind === 'boss') this.banner = {text: 'The Cyclops!', t: 2};
+      if (room.kind === 'boss') this.banner = {text: etype(room.enemies[0]).name + '!', t: 2};
     }
   }
   // Somewhere on the floor for a monster to pop in: not on a prop, not on top of a hamster.
@@ -116,8 +119,8 @@ export class Game {
     this.banner = {text: r.kind === 'boss' ? 'You beat the dungeon!' : 'Room cleared!', t: r.kind === 'boss' ? 3 : 1.2};
     if (r.chest) { r.chestShown = true; this.solids = roomSolids(r); this.poof(r.chest.x, r.chest.y); this.sparks(r.chest.x, r.chest.y - 20, 16, '#ffe066'); }
     if (r.kind === 'boss') {
-      this.portal = {x: 480, y: 300}; this.trophies++;
-      try { localStorage.setItem('dungeon-hamsters-trophies', String(this.trophies)); } catch (e) {}
+      this.portal = {x: 480, y: 300};
+      if (!this.beaten.includes(this.dungeon.region)) { this.beaten.push(this.dungeon.region); save('dungeon-hamsters-beaten', this.beaten); }
       this.sparks(480, 280, 30, '#ffe066'); this.shake(5);
     }
   }
@@ -130,7 +133,7 @@ export class Game {
   // Through a door: the start room's bottom door goes back outside.
   leaveRoom(dir) {
     const r = this.room, D = this.dungeon;
-    if (r.doors[dir] === 'exit') { this.travel('meadow', 'dungeon'); return; }
+    if (r.doors[dir] === 'exit') { this.travel(D.region, 'gate'); return; }
     const next = D.rooms.get(D.key(r.gx + DIRS[dir][0], r.gy + DIRS[dir][1]));
     if (next) this.enterRoom(next, OPP[dir]);
   }
@@ -156,7 +159,8 @@ export class Game {
     const T = etype(type);
     this.enemies.push({type, x, y, r: T.r, hp: T.hp, maxHp: T.hp, kx: 0, ky: 0, flash: 0, atkCd: rnd(.6, 1.3), windup: 0, windMax: 1,
       spawn: .5, face: 1, walk: 0, strafe: Math.random() < .5 ? 1 : -1, aimX: 1, aimY: 0, dead: false,
-      vx: 0, vy: 0, mvx: 0, mvy: 1, hopT: 0, rest: rnd(.3, 1), dashT: 0, lift: 0, t: rnd(0, 6)});
+      vx: 0, vy: 0, mvx: 0, mvy: 1, hopT: 0, rest: rnd(.3, 1), dashT: 0, lift: 0, t: rnd(0, 6),
+      mode: null, modeT: 0, stun: 0, ang: rnd(0, 6), sumT: 5, tele: null, teleLen: 0, teleR: 0, teleOff: 0, tx: x, ty: y});
     this.poof(x, y);
   }
   // Height of a monster's middle above its feet (projectiles aim there).
@@ -266,7 +270,7 @@ export class Game {
       case 'dash': {    // creeps, crouches (watch the line), then darts
         if (e.dashT > 0) { e.dashT -= dt; move(e.aimX * T.speed, e.aimY * T.speed); }
         else if (e.windup > 0) { e.windup -= dt; if (e.windup <= 0) e.dashT = .32; }
-        else { move(dx / d * 55, dy / d * 55); if (e.atkCd <= 0 && d < 340) { e.windup = e.windMax = .6; e.aimX = dx / d; e.aimY = dy / d; e.atkCd = 1.8; } }
+        else { move(dx / d * 55, dy / d * 55); if (e.atkCd <= 0 && d < 340) { e.windup = e.windMax = .6; e.aimX = dx / d; e.aimY = dy / d; e.atkCd = 1.8; e.tele = 'line'; e.teleLen = 150; } }
         break;
       }
       case 'ranged': {  // keeps its distance and casts
@@ -274,7 +278,7 @@ export class Game {
         const want = d > 300 ? 1 : d < 190 ? -1 : 0, sx = -dy / d, sy = dx / d;
         move((dx / d * want + sx * .6 * e.strafe) * T.speed, (dy / d * want + sy * .6 * e.strafe) * T.speed);
         if (Math.random() < dt * .4) e.strafe *= -1;
-        if (e.atkCd <= 0 && d < 460) { e.windup = e.windMax = .55; e.aimX = dx / d; e.aimY = dy / d; }
+        if (e.atkCd <= 0 && d < 460) { e.windup = e.windMax = .55; e.aimX = dx / d; e.aimY = dy / d; e.tele = 'line'; e.teleLen = 400; }
         break;
       }
       default: {        // 'melee' and 'brute': walk up, wind up (watch the red circle), swing
@@ -291,7 +295,59 @@ export class Game {
           break;
         }
         if (d > reach - 4) move(dx / d * T.speed, dy / d * T.speed);
-        if (d < reach + 10 && e.atkCd <= 0) { e.windup = e.windMax = brute ? .8 : .45; e.aimX = dx / d; e.aimY = dy / d; }
+        if (d < reach + 10 && e.atkCd <= 0) { e.windup = e.windMax = brute ? .8 : .45; e.aimX = dx / d; e.aimY = dy / d; e.tele = 'circle'; e.teleR = brute ? 74 : 30; e.teleOff = brute ? 44 : 28; }
+        if (T.summons && (e.sumT -= dt) <= 0 && this.enemies.length < 5) {   // the Wendigo calls its bats
+          e.sumT = 7; for (const s of [-1, 1]) this.spawnEnemy(T.summons, e.x + s * 60, e.y - 20);
+          this.floatText(e.x, e.y - T.h - 20, 'Screech!', '#e6dcf5');
+        }
+        break;
+      }
+      case 'charge': {  // the Tikbaling: bells jingle (watch the line), then it gallops until it hits a wall
+        if (e.dashT > 0) {
+          e.dashT -= dt; move(e.aimX * T.speed, e.aimY * T.speed); e.walk += dt * 20;
+          if (e.x < FL + e.r || e.x > FR - e.r || e.y < FT + 10 || e.y > FB - 6) { e.dashT = 0; e.stun = 1.4; this.shake(6); this.addFx({t: 'shock', x: e.x, y: e.y, R: 60, life: .3, max: .3}); }
+        } else if (e.stun > 0) e.stun -= dt;
+        else if (e.windup > 0) { e.windup -= dt; e.aimX = dx / d; e.aimY = dy / d; if (e.windup <= 0) e.dashT = 2.5; }
+        else { move(dx / d * 60, dy / d * 60); if (e.atkCd <= 0) { e.windup = e.windMax = 1; e.aimX = dx / d; e.aimY = dy / d; e.tele = 'line'; e.teleLen = 1000; e.atkCd = 1.2;
+          this.floatText(e.x, e.y - T.h - 20, 'Jingle!', '#ffd23f'); } }
+        break;
+      }
+      case 'swoop': {   // Mothman: circles overhead, marks a spot, dives onto it, rests a moment
+        if (e.mode === 'dive') {
+          e.modeT -= dt; const k = Math.min(1, dt * 12); e.x += (e.tx - e.x) * k; e.y += (e.ty - e.y) * k; e.lift = 80 * Math.max(0, e.modeT) / .4;
+          if (e.modeT <= 0) { e.mode = 'rest'; e.modeT = 1.2; e.lift = 0; this.shake(6); this.addFx({t: 'shock', x: e.x, y: e.y, R: 72, life: .3, max: .3});
+            for (const p of this.players) if (Math.hypot(p.x - e.x, p.y - e.y) < 72 + p.r) this.hurtPlayer(p, 2); }
+        } else if (e.mode === 'rest') { e.modeT -= dt; e.lift = 0; if (e.modeT <= 0) e.mode = null; }
+        else {
+          e.ang += dt * .9;
+          const hx = (e.windup > 0 ? e.tx : tg.x + Math.cos(e.ang) * 200) - e.x, hy = (e.windup > 0 ? e.ty : tg.y + Math.sin(e.ang) * 120) - e.y, hd = Math.hypot(hx, hy) || 1, sp = Math.min(T.speed, hd * 2);
+          move(hx / hd * sp, hy / hd * sp); e.lift = Math.min(80, e.lift + dt * 90) + Math.sin(e.t * 4) * 2;
+          if (e.windup > 0) { e.windup -= dt; if (e.windup <= 0) { e.mode = 'dive'; e.modeT = .4; } }
+          else if (e.atkCd <= 0) { e.windup = e.windMax = 1; e.tx = tg.x; e.ty = tg.y; e.tele = 'spot'; e.teleR = 72; e.atkCd = 3.4; }
+        }
+        break;
+      }
+      case 'pounce': {  // the Manticore: leaps onto a marked spot, or fans out tail spikes
+        if (e.mode === 'leap') {
+          e.modeT -= dt; const k = 1 - Math.max(0, e.modeT) / .6;
+          e.x = e.sx + (e.tx - e.sx) * k; e.y = e.sy + (e.ty - e.sy) * k; e.lift = Math.sin(Math.PI * k) * 90;
+          if (e.modeT <= 0) { e.mode = null; e.lift = 0; e.atkCd = 1.2; this.shake(7); this.addFx({t: 'shock', x: e.x, y: e.y, R: 76, life: .3, max: .3});
+            for (const p of this.players) if (Math.hypot(p.x - e.x, p.y - e.y) < 76 + p.r) this.hurtPlayer(p, 2); }
+        } else if (e.windup > 0) {
+          e.windup -= dt;
+          if (e.windup <= 0) {
+            if (e.next === 'tail') { const a = Math.atan2(e.aimY, e.aimX); for (let i = -2; i <= 2; i++) this.shoot(e.x, this.bodyY(e), a + i * .24, 300, 1, 'e', 'earrow', 2.2); e.atkCd = 1.6; }
+            else { e.mode = 'leap'; e.modeT = .6; e.sx = e.x; e.sy = e.y; }
+          }
+        } else {
+          move(dx / d * T.speed, dy / d * T.speed);
+          if (e.atkCd <= 0) {
+            e.next = d > 240 && Math.random() < .6 ? 'tail' : 'leap';
+            if (e.next === 'tail') { e.windup = e.windMax = .7; e.aimX = dx / d; e.aimY = dy / d; e.tele = 'fan'; e.teleLen = 300; }
+            else { e.windup = e.windMax = .75; e.tx = clamp(tg.x, FL + 40, FR - 40); e.ty = clamp(tg.y, FT + 30, FB - 20); e.tele = 'spot'; e.teleR = 76; }
+          }
+        }
+        break;
       }
     }
     if (T.touch) for (const p of this.players) if (!p.down && Math.hypot(p.x - e.x, p.y - e.y) < p.r + e.r - 2) this.hurtPlayer(p, T.touch);
@@ -386,7 +442,7 @@ export class Game {
     // the treasure chest: walk up and press attack
     if (room.chest && room.chestShown && !room.chest.open && up.some(p => p.atkEdge && Math.hypot(p.x - room.chest.x, p.y - room.chest.y) < 70)) this.openChest(room);
     // the way home after the boss
-    if (this.portal && up.some(p => Math.hypot(p.x - this.portal.x, p.y - this.portal.y) < 34)) { this.travel('meadow', 'dungeon'); return; }
+    if (this.portal && up.some(p => Math.hypot(p.x - this.portal.x, p.y - this.portal.y) < 34)) { this.travel(this.dungeon.region, 'gate'); return; }
     // through a door (anyone who's up can lead; the party follows)
     for (const p of up) {
       const dir = p.y < FT - 26 ? 'up' : p.y > FB + 30 ? 'down' : p.x < FL - 26 ? 'left' : p.x > FR + 26 ? 'right' : null;
@@ -394,6 +450,10 @@ export class Game {
     }
   }
 }
+
+// Small saved things (beaten bosses), kept in the browser.
+function load(k, d) { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } }
+function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
 
 // Keep a hamster inside an area's bounds and out of its solids (circles and boxes).
 function collide(o, A) {
