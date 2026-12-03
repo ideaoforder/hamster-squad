@@ -11,6 +11,7 @@
 import {rng} from './kit.js';
 import {REGIONS, REGION_IDS} from './regions.js';
 import {VILLAGERS} from './villagers.js';
+import {ENTRANCES} from './props.js';
 
 // ---------- the hamster house (art/sketches/house-inside.jpg) ----------
 // What each kind of furniture blocks: [width, depth] of its footprint behind its base, at full size.
@@ -85,7 +86,8 @@ function outdoors(o) {
   const hub = o.hub;
   if (o.house) keepOut.push({x: hub[0] - 260, y: hub[1] - 380, w: 520, h: 470});
   const gates = o.gates || (o.gate ? [o.gate] : []);
-  for (const G of gates) keepOut.push({x: G.at[0] - 240, y: G.at[1] - 290, w: 480, h: 370});
+  const size = G => ENTRANCES[G.entry] || {w: 440, h: 300};
+  for (const G of gates) { const E = size(G); keepOut.push({x: G.at[0] - E.w / 2 - 30, y: G.at[1] - E.h - 20, w: E.w + 60, h: E.h + 100}); }
   if (o.house) for (const G of gates) paths.push(windingPath(r, [hub[0], hub[1] + 30], [G.at[0], G.at[1] + 40]));   // paths to gates off the hub
   for (const e of o.ends) {
     const E = edge(e.side, e.along, w, h); e.E = E;
@@ -139,7 +141,8 @@ function outdoors(o) {
   for (const G of gates) {    // dungeon entrances (src/props.js, one per dungeon): solid, except the opening
     const [gx, gy] = G.at;
     props.push({kind: 'entrance', name: 'entrance-' + G.entry, x: gx, y: gy});
-    solids.push({x: gx - 190, y: gy - 70, w: 130, h: 76}, {x: gx + 60, y: gy - 70, w: 130, h: 76}, {x: gx - 60, y: gy - 110, w: 120, h: 60});
+    const half = size(G).w / 2 - 14;
+    solids.push({x: gx - half, y: gy - 70, w: half - 60, h: 76}, {x: gx + 60, y: gy - 70, w: half - 60, h: 76}, {x: gx - 60, y: gy - 110, w: 120, h: 60});
     exits.push({x: gx - 50, y: gy - 40, w: 100, h: 36, to: G.to, entry: G.entry, sealed: G.sealed});
     entries[G.name || 'gate'] = [gx, gy + 60];
   }

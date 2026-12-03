@@ -9,7 +9,12 @@
 // Breakable props (crates, barrels, pots) can be smashed by any attack and may drop a coin or a heart.
 import {OUT, shape, fillOnly, line, rr, el, shadow, shade} from './kit.js';
 
-export const PROP_FILES = ['chest', 'chest-open', 'big-chest', 'big-chest-open', 'key', 'heart', 'barrel', 'crate', 'pot', 'statue', 'grave', 'cross'];
+export const PROP_FILES = ['chest', 'chest-open', 'big-chest', 'big-chest-open', 'key', 'heart', 'barrel', 'crate', 'pot', 'statue', 'grave', 'cross',
+  'entrance-frost', 'entrance-ruins', 'entrance-town', 'entrance-sands', 'entrance-mystery'];
+// Dungeon entrances: how wide each stands (tools/fit_entrance.py), and how far its doorway sits off its middle.
+// src/areas.js makes them solid either side of a doorway 100 px wide.
+export const ENTRANCES = {frost: {w: 480, dx: -12, h: 302}, ruins: {w: 600, dx: 0, h: 388}, town: {w: 520, dx: 0, h: 336},
+  sands: {w: 500, dx: 0, h: 312}, mystery: {w: 400, dx: 0, h: 258}, final: {w: 400, dx: 0, h: 300}};
 const ALIAS = {crate2: 'crate'};   // props that share another's picture when it's drawn art
 
 // name: [canvas w, h, origin x, origin y (its feet), painter(ctx, look), breakable]
@@ -51,8 +56,8 @@ export function propTexture(scene, name, look, lookId = 'plain') {
       ctx.drawImage(img, pad, 0);
       scene.textures.addCanvas(key, c);
     }
-    const src = scene.textures.get(key).getSourceImage();
-    return {key, ox: .5, oy: (src.height - 16) / src.height, scale: .5, w: src.width / 2, h: src.height / 2};
+    const src = scene.textures.get(key).getSourceImage(), E = ENTRANCES[name.replace('entrance-', '')], dx = E ? E.dx * 2 : 0;
+    return {key, ox: (src.width / 2 + dx) / src.width, oy: (src.height - 16) / src.height, scale: .5, w: src.width / 2, h: src.height / 2};
   }
   const [w, h, ox, oy, paint] = PROPS[name];
   const key = 'prop-' + name + '-' + lookId;
