@@ -202,9 +202,13 @@ tasks:
       The locals who live around the meadow and the four regions, in the hamsters' chibi style. Same 2x2
       magenta turnaround as the monsters (front, back, left, right); several per image is fine as long as
       each turnaround sits in its own panel. They stand by the paths and turn to face whoever walks up.
-    done: [raccoon, fox, squirrel, snake, owl, mouse]
+    done: [raccoon, fox, squirrel, snake, owl, mouse, raccoon-chef, fox-ranger, squirrel-miner, snake-wizard, owl-detective,
+      mouse-mechanic, raccoon-miner, fox-scout, squirrel-chef, snake-alchemist, owl-scholar, mouse-explorer, raccoon-cook,
+      fox-wizard, squirrel-ranger, snake-sage, owl-aviator, mouse-tinker]
     notes:
       - "sheet-1.png: six turnarounds in a 3x2 grid of panels; cut with --crop per panel."
+      - "sheets 2-4: characters as strips of four poses (front, back, left, right); cut with --strips names --grid rows,cols."
+      - "Strips work fine. A soft pink glow around figures is keyed out too."
 
   - id: effects
     status: todo
