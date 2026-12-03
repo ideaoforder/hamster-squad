@@ -167,13 +167,32 @@ tasks:
       - {name: skeleton, status: done}
       - {name: octo-eyeball, status: done}
       - {name: eyeball-bat, status: done, note: "is the game's bat"}
-      - {name: slime, size: small, note: "green blob with a face; it hops"}
-      - {name: rat, size: small, note: "brown rat; it scurries"}
-      - {name: spider, size: small, note: "purple, as on the concept sheet; it darts"}
-      - {name: ghost, size: small, note: "pale, a little see-through; it drifts through things"}
-      - {name: scorpion, size: medium, note: "from the concept sheet; replaces the crab, it pinches"}
-      - {name: wizard, size: medium, note: "the concept sheet's hooded wizard; casts bolts from a distance"}
-      - {name: troll, size: boss, note: "the boss, twice as tall as a hamster (replaces the cyclops)"}
+      # from art/raw/enemy-concept-2.png (keep the thick outline and cute-creepy look of the done three)
+      - {name: hopping-corpse, size: medium, plays: "hops at you in bursts (replaces the slime)"}
+      - {name: ghost, size: medium, plays: "drifts through furniture, a little see-through"}
+      - {name: zombie, size: medium, plays: "shambles straight at you, slow but tough"}
+      - {name: chupacabra, size: medium, plays: "crouches, then darts (replaces the spider)"}
+      - {name: werewolf, size: medium, plays: "winds up and swipes (melee)"}
+      - {name: troll, size: medium, plays: "the lantern trickster: keeps away and throws lantern fire (replaces the hooded mage)"}
+      - {name: boo-hag, size: medium, plays: "floats; casts from a distance"}
+      - {name: yeti, size: large, plays: "big and slow, ground slam (a mini-boss)"}
+
+  - id: bosses
+    status: todo
+    file: art/raw/bosses/<name>.png
+    reference: art/raw/boss-concept.png
+    what: >
+      One boss per dungeon, picked at random. Same 2x2 magenta sheet as the monsters (front, back, left,
+      right), each about twice a hamster's height. Redraw the concept sheet's bosses in the monsters' style:
+      thick dark outline, clean shapes, soft shading, spooky but not gory (no dripping blood or flesh),
+      readable at small size. No backgrounds, no ground.
+    bosses:
+      - {name: wendigo, plays: "slow stalker; lunges with long claws, summons bats"}
+      - {name: tikbaling, plays: "gallops across the room in straight charges; bells jingle before each one"}
+      - {name: mothman, plays: "flies above the fight, swoops down, eye-spot wings flash before a dive"}
+      - {name: manticore, plays: "pounces; its scorpion tail fires spikes in a spread"}
+    notes: []
+
     notes:
       - "The old 'humans' task is dropped: the game went Zelda-ward, monsters instead of humans."
       - "First three sheets (skeleton, octo-eyeball, eyeball-bat) came out clean: 1254 px, magenta keys out well."
