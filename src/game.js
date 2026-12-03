@@ -9,7 +9,8 @@ import {REGIONS} from './regions.js';
 import {makeDungeon, roomSolids, etype, DIRS, OPP, LANE, TS} from './dungeon.js';
 import {read, deviceIds, wantsJoin, touch, pausePressed} from './input.js';
 import {stepWardrobe, newMenu, lookFor, saveLooks} from './wardrobe.js';
-import {AREAS} from './areas.js';
+import {AREAS, buildWorld} from './areas.js';
+import {breakable} from './props.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -24,6 +25,15 @@ export class Game {
     this.shakeReq = 0; this.paused = false;
     this.dungeon = null; this.room = null; this.solids = []; this.roomSeq = 0; this.portal = null; this.speech = null;
     this.beaten = load('dungeon-hamsters-beaten', []);   // regions whose boss is beaten
+    // the world's seed: made when a game starts and kept, so the meadow, regions and dungeons stay put
+    this.world = load('dungeon-hamsters-world', 0) || Math.floor(Math.random() * 1e9) + 1;
+    save('dungeon-hamsters-world', this.world); buildWorld(this.world);
+    this.newWorldT = 0; this.wantNewWorld = false;
+  }
+  // Start over in a new world (held from the pause screen). Outfits are kept; beaten bosses are not.
+  newWorld() {
+    save('dungeon-hamsters-world', Math.floor(Math.random() * 1e9) + 1); save('dungeon-hamsters-beaten', []);
+    this.wantNewWorld = true;   // the HUD reloads the page
   }
 
   // ---------- effects (the scenes draw these) ----------
@@ -71,9 +81,11 @@ export class Game {
       p.menu.open = false;
     }
     if (to === 'dungeon') {   // entry: the region whose dungeon this is
-      this.dungeon = makeDungeon(Math.floor(Math.random() * 1e9), entry); this.state = 'play'; this.portal = null;
+      // a region's dungeon is the same every visit in this world; the Shifting Cave is new each time
+      const seed = entry === 'mystery' ? Math.floor(Math.random() * 1e9) : this.world + 7919 * (Object.keys(REGIONS).indexOf(entry) + 1);
+      this.dungeon = makeDungeon(seed, entry); this.state = 'play'; this.portal = null;
       this.enterRoom(this.dungeon.rooms.get(this.dungeon.start), 'down');
-      this.banner = {text: REGIONS[entry].name + ' Dungeon', t: 1.8};
+      this.banner = {text: entry === 'mystery' ? 'The Shifting Cave' : this.dungeon.look.name + ' Dungeon', t: 1.8};
     } else {
       this.state = 'town'; this.dungeon = this.room = null;
       const name = to !== 'house' && AREAS[to].name; this.banner = {text: name || '', t: name ? 1.8 : 0};
@@ -84,7 +96,7 @@ export class Game {
   // ---------- dungeon rooms ----------
   // Step into a room; the party appears just inside the door on `side`.
   enterRoom(room, side) {
-    for (const c of this.drops) this.coins++;   // coins left on the floor come along
+    for (const c of this.drops) if (!c.heart) this.coins++;   // coins left on the floor come along
     this.room = room; room.visited = true; this.roomSeq++;
     this.enemies = []; this.projs = []; this.drops = []; this.fx = []; this.queue = [];
     this.solids = roomSolids(room);
@@ -118,22 +130,36 @@ export class Game {
     const r = this.room; r.cleared = true;
     this.banner = {text: r.kind === 'boss' ? 'You beat the dungeon!' : 'Room cleared!', t: r.kind === 'boss' ? 3 : 1.2};
     if (r.chest) { r.chestShown = true; this.solids = roomSolids(r); this.poof(r.chest.x, r.chest.y); this.sparks(r.chest.x, r.chest.y - 20, 16, '#ffe066'); }
+    if (r.item) { r.item.shown = true; this.poof(r.item.x, r.item.y); this.sparks(r.item.x, r.item.y - 20, 16, '#ffe066'); this.banner = {text: 'A key appeared!', t: 1.4}; }
     if (r.kind === 'boss') {
       this.portal = {x: 480, y: 300};
-      if (!this.beaten.includes(this.dungeon.region)) { this.beaten.push(this.dungeon.region); save('dungeon-hamsters-beaten', this.beaten); }
+      if (REGIONS[this.dungeon.region] && !this.beaten.includes(this.dungeon.region)) { this.beaten.push(this.dungeon.region); save('dungeon-hamsters-beaten', this.beaten); }
       this.sparks(480, 280, 30, '#ffe066'); this.shake(5);
     }
   }
   openChest(r) {
-    r.chest.open = true; this.banner = {text: 'Treasure!', t: 1.6};
+    r.chest.open = true;
+    if (r.chest.gives === 'bigkey') {   // the Big Key, for the boss door
+      this.dungeon.bigKey = true; this.banner = {text: 'You got the Big Key!', t: 2.2};
+      this.sparks(r.chest.x, r.chest.y - 30, 30, '#ff6b6b'); this.floatText(r.chest.x, r.chest.y - 70, 'Opens the boss door', '#ffd23f'); return;
+    }
+    this.banner = {text: 'Treasure!', t: 1.6};
     for (let i = 0; i < 15; i++) this.drops.push({x: r.chest.x, y: r.chest.y + 10, vx: rnd(-200, 200), vy: rnd(20, 200), t: 0});
     for (const p of this.players) { if (p.down) { p.down = false; p.revive = 0; } p.hp = p.maxHp; }
     this.sparks(r.chest.x, r.chest.y - 20, 24, '#ffe066'); this.floatText(r.chest.x, r.chest.y - 60, 'Everyone healed!', '#9effa0');
   }
+  // Open a locked door, from both sides.
+  unlock(room, d, text) {
+    const D = this.dungeon, n = D.rooms.get(D.key(room.gx + DIRS[d][0], room.gy + DIRS[d][1]));
+    room.doors[d] = true; if (n) n.doors[OPP[d]] = true;
+    const [a, b] = LANE[d], x = d === 'left' ? FL - 10 : d === 'right' ? FR + 10 : (a + b) / 2, y = d === 'up' ? FT - 20 : d === 'down' ? FB + 10 : (a + b) / 2 + 20;
+    this.sparks(x, y, 22, '#ffd23f'); this.banner = {text, t: 1.4};
+    this.doorsChanged = (this.doorsChanged || 0) + 1;   // the room repaints
+  }
   // Through a door: the start room's bottom door goes back outside.
   leaveRoom(dir) {
     const r = this.room, D = this.dungeon;
-    if (r.doors[dir] === 'exit') { this.travel(D.region, 'gate'); return; }
+    if (r.doors[dir] === 'exit') { this.travel(D.home.area, D.home.entry); return; }
     const next = D.rooms.get(D.key(r.gx + DIRS[dir][0], r.gy + DIRS[dir][1]));
     if (next) this.enterRoom(next, OPP[dir]);
   }
@@ -189,8 +215,25 @@ export class Game {
       if (T.boss) this.shake(8);
     }
   }
-  hitCircle(x, y, R, dmg, kb) { for (const e of this.enemies) if (Math.hypot(e.x - x, e.y - y) < R + e.r) this.damageEnemy(e, dmg, x, y, kb); }
+  hitCircle(x, y, R, dmg, kb) { for (const e of this.enemies) if (Math.hypot(e.x - x, e.y - y) < R + e.r) this.damageEnemy(e, dmg, x, y, kb); this.smashAt(x, y, R); }
+  // Smash breakable props (crates, barrels, pots) within R of a point; some drop a coin or a heart.
+  smashAt(x, y, R, test) {
+    const room = this.area === 'dungeon' && this.room; if (!room) return;
+    let any = false;
+    for (const p of room.props) {
+      if (p.broken || !breakable(p.kind)) continue;
+      const px = p.c * TS + 24, py = p.r * TS + 30;
+      if (Math.hypot(px - x, py - y) > R + 20 || (test && !test(px, py))) continue;
+      p.broken = true; any = true;
+      this.sparks(px, py - 16, 14, p.kind === 'pot' ? '#e08a5a' : '#c48a4a'); this.poof(px, py);
+      const roll = Math.random();
+      if (roll < .3) this.drops.push({x: px, y: py, vx: rnd(-60, 60), vy: rnd(20, 80), t: 0});
+      else if (roll < .45) this.drops.push({x: px, y: py, vx: rnd(-40, 40), vy: rnd(20, 60), t: 0, heart: true});
+    }
+    if (any) this.solids = roomSolids(room);
+  }
   meleeArc(p, R, arc, dmg, kb) {
+    this.smashAt(p.x, p.y, R, (px, py) => Math.hypot(px - p.x, py - p.y) < p.r + 30 || angDiff(Math.atan2(py - p.y, px - p.x), p.face) < arc / 2);
     for (const e of this.enemies) { const dx = e.x - p.x, dy = e.y - p.y, d = Math.hypot(dx, dy);
       if (d < R + e.r && (d < p.r + e.r + 4 || angDiff(Math.atan2(dy, dx), p.face) < arc / 2)) this.damageEnemy(e, dmg, p.x, p.y, kb); }
   }
@@ -240,6 +283,7 @@ export class Game {
     if (p.ram > 0) {
       p.ram -= dt; p.x += p.rdx * 560 * dt; p.y += p.rdy * 560 * dt; p.walk += dt * 30;
       for (const e of this.enemies) if (!p.hitSet.has(e) && Math.hypot(e.x - p.x, e.y - p.y) < p.r + e.r + 6) { p.hitSet.add(e); this.damageEnemy(e, 5, p.x, p.y, 520); this.shake(3); }
+      this.smashAt(p.x, p.y, p.r + 10);
     } else { const sp = C.speed * (p.spin > 0 ? .6 : 1); p.x += mx * sp * dt; p.y += my * sp * dt; }
     if (p.spin > 0) { p.spin -= dt; p.spinTick -= dt; if (p.spinTick <= 0) { p.spinTick = .14; this.hitCircle(p.x, p.y, 74, 1, 240); } }
     if (inp.atk && p.atkT <= 0 && p.ram <= 0 && p.spin <= 0) { p.atkT = C.atkCd; this.attack(p); }
@@ -364,6 +408,7 @@ export class Game {
     let x0 = FL + o.r, x1 = FR - o.r, y0 = FT + 8, y1 = FB - 4;
     if (player) for (const d of Object.keys(r.doors)) {
       if (!r.cleared && r.doors[d] !== 'exit') break;
+      if (r.doors[d] === 'lock' || r.doors[d] === 'boss') continue;
       const [a, b] = LANE[d];
       if ((d === 'up' || d === 'down') && o.x > a + 4 && o.x < b - 4) { if (d === 'up') y0 = FT - 60; else y1 = FB + 60; }
       if ((d === 'left' || d === 'right') && o.y > a + 4 && o.y < b + 10) { if (d === 'left') x0 = FL - 60; else x1 = FR + 60; }
@@ -388,7 +433,13 @@ export class Game {
 
   update(dt) {
     if (pausePressed() && ['play', 'over', 'town'].includes(this.state)) this.paused = !this.paused;
-    if (this.paused) { touch.tap = false; return; }
+    if (this.paused) {   // hold special on the pause screen for a new world
+      touch.tap = false;
+      const held = this.players.some(p => { const i = read(p.dev); return i && i.sp; });
+      this.newWorldT = held ? this.newWorldT + dt : 0;
+      if (this.newWorldT > 2.5 && !this.wantNewWorld) this.newWorld();
+      return;
+    }
     this.time += dt;
     for (const id of deviceIds()) { if (this.players.some(p => p.dev === id)) continue; if (wantsJoin(id)) this.joinPlayer(id); }
     touch.tap = false;
@@ -416,7 +467,9 @@ export class Game {
     this.separate();
     for (const q of this.projs) {
       q.x += q.vx * dt; q.y += q.vy * dt; q.life -= dt;
-      if (q.x < FL || q.x > FR || q.y < FT - 30 || q.y > FB || this.solids.some(b => q.x > b.x && q.x < b.x + b.w && q.y + 20 > b.y && q.y + 20 < b.y + b.h)) { q.life = 0; this.sparks(q.x, q.y, 4, '#dddddd'); continue; }
+      if (q.x < FL || q.x > FR || q.y < FT - 30 || q.y > FB || this.solids.some(b => q.x > b.x && q.x < b.x + b.w && q.y + 20 > b.y && q.y + 20 < b.y + b.h)) {
+        if (q.team === 'p') this.smashAt(q.x, q.y + 20, 14);
+        q.life = 0; this.sparks(q.x, q.y, 4, '#dddddd'); continue; }
       if (q.team === 'p') {
         for (const e of this.enemies) { if (e.dead || e.spawn > 0) continue;
           if (Math.hypot(e.x - q.x, this.bodyY(e) - q.y) < e.r + q.r + 6) { this.damageEnemy(e, q.dmg, q.x - q.vx * .05, q.y - q.vy * .05, q.kind === 'orb' ? 200 : 130); q.life = 0; if (q.kind === 'orb') this.sparks(q.x, q.y, 8, '#c99bff'); break; } }
@@ -427,7 +480,7 @@ export class Game {
       f.life -= dt;
       if (f.t === 'spark') { f.x += f.vx * dt; f.y += f.vy * dt; f.vx *= .9; f.vy *= .9; }
       if (f.t === 'text') f.y -= 40 * dt;
-      if (f.t === 'ring') { const r = f.R * (1 - f.life / f.max); for (const e of this.enemies) if (!f.hit.has(e) && Math.hypot(e.x - f.x, e.y - f.y) < r + e.r) { f.hit.add(e); this.damageEnemy(e, 5, f.x, f.y, 420); } }
+      if (f.t === 'ring') { const r = f.R * (1 - f.life / f.max); for (const e of this.enemies) if (!f.hit.has(e) && Math.hypot(e.x - f.x, e.y - f.y) < r + e.r) { f.hit.add(e); this.damageEnemy(e, 5, f.x, f.y, 420); } this.smashAt(f.x, f.y, r); }
     }
     this.fx = this.fx.filter(f => f.life > 0);
     for (const c of this.drops) {
@@ -435,8 +488,9 @@ export class Game {
       c.x = clamp(c.x, FL + 8, FR - 8); c.y = clamp(c.y, FT + 8, FB - 6); boxes(c, this.solids, 6);
       if (c.t < .3) continue;
       for (const p of this.players) { if (p.down) continue; const dx = p.x - c.x, dy = p.y - c.y, d = Math.hypot(dx, dy);
+        if (d < 18 && c.heart) { if (p.hp >= p.maxHp) continue; c.got = true; p.hp = Math.min(p.maxHp, p.hp + 1); this.sparks(c.x, c.y - 10, 8, '#ff8a9a'); this.floatText(p.x, p.y - 70, '+1', '#ff8a9a'); break; }
         if (d < 18) { c.got = true; this.coins++; this.sparks(c.x, c.y, 3, '#ffe066'); break; }
-        if (d < 90) { c.vx += dx / d * 900 * dt; c.vy += dy / d * 900 * dt; } }
+        if (d < 90 && !c.heart) { c.vx += dx / d * 900 * dt; c.vy += dy / d * 900 * dt; } }
     }
     this.drops = this.drops.filter(c => !c.got);
     this.enemies = this.enemies.filter(e => !e.dead);
@@ -448,7 +502,22 @@ export class Game {
     // the treasure chest: walk up and press attack
     if (room.chest && room.chestShown && !room.chest.open && up.some(p => p.atkEdge && Math.hypot(p.x - room.chest.x, p.y - room.chest.y) < 70)) this.openChest(room);
     // the way home after the boss
-    if (this.portal && up.some(p => Math.hypot(p.x - this.portal.x, p.y - this.portal.y) < 34)) { this.travel(this.dungeon.region, 'gate'); return; }
+    if (this.portal && up.some(p => Math.hypot(p.x - this.portal.x, p.y - this.portal.y) < 34)) { this.travel(this.dungeon.home.area, this.dungeon.home.entry); return; }
+    // keys lying on the floor
+    const it = room.item;
+    if (it && it.shown && !it.taken && up.some(p => Math.hypot(p.x - it.x, p.y - it.y) < 34)) {
+      it.taken = true; this.dungeon.keys++; this.banner = {text: 'Got a key!', t: 1.4}; this.sparks(it.x, it.y - 16, 18, '#ffd23f');
+    }
+    // locked doors: walk into one with a key to open it
+    if (room.cleared) for (const p of up) for (const d of Object.keys(room.doors)) {
+      const v = room.doors[d]; if (v !== 'lock' && v !== 'boss') continue;
+      const [a, b] = LANE[d], inLane = d === 'up' || d === 'down' ? p.x > a && p.x < b : p.y > a && p.y < b + 10;
+      const touching = d === 'up' ? p.y < FT + 14 : d === 'down' ? p.y > FB - 10 : d === 'left' ? p.x < FL + p.r + 4 : p.x > FR - p.r - 4;
+      if (!inLane || !touching) continue;
+      if (v === 'lock' && this.dungeon.keys > 0) { this.dungeon.keys--; this.unlock(room, d, 'Unlocked!'); }
+      else if (v === 'boss' && this.dungeon.bigKey) this.unlock(room, d, 'The boss door opens...');
+      else if (!(this.lockNagT > this.time)) { this.lockNagT = this.time + 1.6; this.floatText(p.x, p.y - 80, v === 'boss' ? 'Needs the Big Key' : 'Locked! Find a key', '#ffd23f'); }
+    }
     // through a door (anyone who's up can lead; the party follows)
     for (const p of up) {
       const dir = p.y < FT - 26 ? 'up' : p.y > FB + 30 ? 'down' : p.x < FL - 26 ? 'left' : p.x > FR + 26 ? 'right' : null;

@@ -296,28 +296,6 @@ export function paintHouse(ctx) {
   shape(ctx, el(ctx, 14, -50, 6, 6), '#f2c94c', 2.5);                                     // round knob, as drawn
   shape(ctx, rr(ctx, -48, -4, 96, 12, 4), '#a7a4ad', 2.5);                                // step
 }
-// The dungeon entrance: a stone archway dug into a grassy mound. Origin at the doorway's bottom centre.
-// mound: [colour, highlight] of the hill it's dug into; label: the sign over it.
-export function paintDungeonGate(ctx, mound = ['#6fae5c', '#7dbd66'], label = 'DUNGEON') {
-  shadow(ctx, 170, 30);
-  shape(ctx, () => { ctx.moveTo(-180, 6); ctx.bezierCurveTo(-170, -150, 170, -150, 180, 6); ctx.closePath(); }, mound[0], 3.5);   // mound
-  fillOnly(ctx, () => { ctx.moveTo(-150, -40); ctx.bezierCurveTo(-120, -120, 120, -120, 150, -40); ctx.lineTo(150, -20); ctx.bezierCurveTo(120, -96, -120, -96, -150, -20); ctx.closePath(); }, mound[1]);
-  const stones = 9;
-  for (let k = 0; k < stones; k++) {                                                       // the arch's stones
-    const a0 = Math.PI + k * Math.PI / stones, a1 = a0 + Math.PI / stones;
-    shape(ctx, () => { ctx.arc(0, -40, 86, a0, a1); ctx.arc(0, -40, 58, a1, a0, true); ctx.closePath(); }, k % 2 ? '#9a96a1' : '#aaa6b1', 3);
-  }
-  for (const s of [-1, 1]) shape(ctx, rr(ctx, s * 72 - 14, -40, 28, 44, 3), '#9a96a1', 3);  // pillars
-  const g = ctx.createLinearGradient(0, -98, 0, 0); g.addColorStop(0, '#0d0a12'); g.addColorStop(1, '#2a2233');
-  shape(ctx, () => { ctx.moveTo(-58, 4); ctx.lineTo(-58, -40); ctx.arc(0, -40, 58, Math.PI, 0); ctx.lineTo(58, 4); ctx.closePath(); }, g, 3);
-  for (const s of [-1, 1]) {                                                               // torches
-    shape(ctx, rr(ctx, s * 104 - 4, -70, 8, 22, 2), '#5c3b22', 2.5);
-    fillOnly(ctx, el(ctx, s * 104, -78, 7, 11), '#ff8a2a'); fillOnly(ctx, el(ctx, s * 104, -76, 4, 7), '#ffd25a');
-  }
-  ctx.font = 'bold 14px system-ui, sans-serif'; const sw = Math.max(80, ctx.measureText(label).width + 24);
-  shape(ctx, rr(ctx, -sw / 2, -150, sw, 26, 5), '#8a5230', 3);                             // a sign
-  ctx.fillStyle = '#f2dcae'; ctx.textAlign = 'center'; ctx.fillText(label, 0, -132);
-}
 
 // A bare, twisty tree (snow, the red-moon town, the badlands). bark: [trunk, shade].
 export function paintDeadTree(ctx, v = 0, bark = ['#6b5446', '#54402f'], snow = false) {
@@ -352,4 +330,9 @@ export function paintSign(ctx, v = 0, label = '') {
 }
 
 // The basic drawing helpers, for other painters in the same style (src/dungeon-art.js).
-export {OUT, shape, fillOnly, line, rr, el, shadow};
+// Lighten (k > 0) or darken (k < 0) a #rrggbb colour.
+const shade = (hex, k) => {   // lighten (k > 0) or darken (k < 0) a #rrggbb colour
+  const n = parseInt(hex.slice(1), 16), f = c => Math.max(0, Math.min(255, Math.round(k > 0 ? c + (255 - c) * k : c * (1 + k))));
+  return '#' + [n >> 16, (n >> 8) & 255, n & 255].map(f).map(c => c.toString(16).padStart(2, '0')).join('');
+};
+export {OUT, shape, fillOnly, line, rr, el, shadow, shade};

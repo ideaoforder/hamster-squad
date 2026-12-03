@@ -63,7 +63,9 @@ export class Hud extends Phaser.Scene {
       this.add.text(W / 2, 240, (isTouch ? ['Drag on the left to move · ATK attack · SPECIAL special · SWAP class'] :
         ['P1: WASD move · J attack · K special · Q swap class', 'P2: Arrows move · , attack · . special · / swap'])
         .concat(['Controllers: stick or D-pad move · A attack · B special · L/R swap class']).join('\n'), {...small(15, '#e6dcf5'), align: 'center', lineSpacing: 8}).setOrigin(.5, 0),
-      this.add.text(W / 2, 380, isTouch ? 'Tap II to keep playing' : 'Press Start (or Esc) to keep playing', big(24, '#ffffff')).setOrigin(.5)]).setDepth(100);
+      this.add.text(W / 2, 380, isTouch ? 'Tap II to keep playing' : 'Press Start (or Esc) to keep playing', big(24, '#ffffff')).setOrigin(.5),
+      this.add.text(W / 2, 470, 'Hold special to start a new world (outfits are kept)', small(13, 'rgba(230,220,245,.6)')).setOrigin(.5)]).setDepth(100);
+    this.pauseBar = this.add.graphics().setDepth(101);
     this.overText = this.add.text(W / 2, 250, 'All hamsters down!', big(52, '#ff6b6b')).setOrigin(.5);
     this.overAgain = this.add.text(W / 2, 300, 'Press attack to wake up at home', big(24, '#ffffff')).setOrigin(.5);
   }
@@ -74,7 +76,10 @@ export class Hud extends Phaser.Scene {
     const R = window.HamsterRig;
     const dressing = g.players.filter(p => p.menu.open), dress = dressing.length > 0, title = g.state === 'title', over = g.state === 'over';
     this.drawWardrobe(g, dress);
-    this.pauseBox.setVisible(g.paused);
+    this.pauseBox.setVisible(g.paused); this.pauseBar.clear();
+    if (g.paused && g.newWorldT > 0) { this.pauseBar.fillStyle(0x000000, .5); this.pauseBar.fillRoundedRect(W / 2 - 150, 488, 300, 12, 6);
+      this.pauseBar.fillStyle(0xffd23f, 1); this.pauseBar.fillRoundedRect(W / 2 - 150, 488, 300 * Math.min(1, g.newWorldT / 2.5), 12, 6); }
+    if (g.wantNewWorld) { location.reload(); return; }
     // player panels
     this.slots.forEach((s, i) => {
       // empty slots only show before anyone joins; then a small hint in the corner says more can join
@@ -147,18 +152,34 @@ export class Hud extends Phaser.Scene {
   // The dungeon map, top right: rooms you've been in, doors you've seen, where you are.
   drawMap(g) {
     const o = this.gfx, D = g.dungeon, cw = 16, chh = 10, gap = 4, n = D.grid, x0 = W - 8 - n * (cw + gap) - 4, y0 = 64;
-    o.fillStyle(0x0f0a16, .72); o.fillRoundedRect(x0 - 6, y0 - 6, n * (cw + gap) + 8, n * (chh + gap) + 8, 8);
+    o.fillStyle(0x0f0a16, .72); o.fillRoundedRect(x0 - 6, y0 - 6, n * (cw + gap) + 8, n * (chh + gap) + 8 + (D.keys || D.bigKey ? 26 : 0), 8);
     const at = r => [x0 + r.gx * (cw + gap), y0 + r.gy * (chh + gap)];
     for (const r of D.rooms.values()) {
       const near = Object.keys(r.doors).some(d => { const m = D.rooms.get(D.key(r.gx + {up: 0, down: 0, left: -1, right: 1}[d], r.gy + {up: -1, down: 1, left: 0, right: 0}[d])); return m && m.visited; });
       if (!r.visited && !near) continue;
       const [x, y] = at(r), here = r === g.room;
       o.fillStyle(here ? 0xffd23f : r.visited ? 0x8d8496 : 0x3b3346, 1); o.fillRect(x, y, cw, chh);
-      if (r.visited) { o.fillStyle(0x8d8496, 1);
-        if (r.doors.right) o.fillRect(x + cw, y + chh / 2 - 1, gap, 2); if (r.doors.down && r.doors.down !== 'exit') o.fillRect(x + cw / 2 - 1, y + chh, 2, gap); }
+      if (r.visited) {   // doors: grey open, gold locked, red the boss door
+        const col = v => v === 'lock' ? 0xffd23f : v === 'boss' ? 0xff4d5e : 0x8d8496;
+        if (r.doors.right) { o.fillStyle(col(r.doors.right), 1); o.fillRect(x + cw, y + chh / 2 - 1.5, gap, 3); }
+        if (r.doors.down && r.doors.down !== 'exit') { o.fillStyle(col(r.doors.down), 1); o.fillRect(x + cw / 2 - 1.5, y + chh, 3, gap); }
+        for (const [d, dx, dy] of [['left', -1, 0], ['up', 0, -1]]) { const n = D.rooms.get(D.key(r.gx + dx, r.gy + dy));
+          if (r.doors[d] && n && !n.visited) { o.fillStyle(col(r.doors[d]), 1); d === 'left' ? o.fillRect(x - gap, y + chh / 2 - 1.5, gap, 3) : o.fillRect(x + cw / 2 - 1.5, y - gap, 3, gap); } }
+      }
       if (r.visited && r.kind === 'boss' && !r.cleared) { o.fillStyle(0xff4d5e, 1); o.fillCircle(x + cw / 2, y + chh / 2, 3); }
-      if (r.visited && r.chest && !r.chest.open) { o.fillStyle(0xf2b81f, 1); o.fillRect(x + cw / 2 - 3, y + chh / 2 - 2, 6, 4); }
+      if (r.visited && r.chest && !r.chest.open) { o.fillStyle(r.chest.big ? 0xff4d5e : 0xf2b81f, 1); o.fillRect(x + cw / 2 - 3, y + chh / 2 - 2, 6, 4); }
+      if (r.visited && r.item && !r.item.taken) { o.fillStyle(0xffd23f, 1); o.fillCircle(x + cw / 2, y + chh / 2, 2.5); }
     }
+    // keys in hand
+    const ky = y0 + n * (chh + gap) + 8;
+    for (let k = 0; k < D.keys; k++) this.keyIcon(o, x0 + 6 + k * 18, ky + 8, 0xffd23f, 1);
+    if (D.bigKey) this.keyIcon(o, x0 + n * (cw + gap) - 18, ky + 8, 0xff6b6b, 1.4);
+  }
+
+  keyIcon(o, x, y, col, s) {
+    o.fillStyle(0x2b1d16, 1); o.fillCircle(x, y - 5 * s, 5.5 * s); o.fillRect(x - 2.5 * s, y - 5 * s, 5 * s, 14 * s);
+    o.fillStyle(col, 1); o.fillCircle(x, y - 5 * s, 4 * s); o.fillRect(x - 1.5 * s, y - 5 * s, 3 * s, 13 * s); o.fillRect(x, y + 4 * s, 4 * s, 2 * s);
+    o.fillStyle(0x2b1d16, 1); o.fillCircle(x, y - 5 * s, 1.6 * s);
   }
 
   heart(x, y, full) {

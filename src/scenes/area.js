@@ -1,6 +1,7 @@
 // A calm area (the hamster house, the meadow): painted from its data in src/areas.js with the scene kit,
 // the camera following the party. Runs the Game while it is showing; hands over to the dungeon room
 // or to another area when the party travels.
+import {addProp} from '../props.js';
 import {W, H, FONT} from '../config.js';
 import {AREAS} from '../areas.js';
 import * as K from '../kit.js';
@@ -25,7 +26,7 @@ const PROPS = {
   snowtree: [140, 180, 70, 166, (c, v) => K.paintTree(c, v, SNOWY)], darktree: [140, 180, 70, 166, (c, v) => K.paintTree(c, v, DARK)],
   deadtree: [130, 180, 65, 166, (c, v, p) => K.paintDeadTree(c, v, p.look.dead, p.look.side === 'north')],
   pillar: [100, 150, 50, 136, (c, v) => K.paintPillar(c, v)], sign: [260, 110, 130, 100, (c, v, p) => K.paintSign(c, v, p.label)],
-  house: [440, 420, 220, 384, K.paintHouse], gate: [400, 220, 200, 186, (c, v, p) => K.paintDungeonGate(c, p.mound, p.label)],
+  house: [440, 420, 220, 384, K.paintHouse],
   bookshelf: [140, 210, 70, 196, K.paintBookshelf], armchair: [110, 110, 55, 96, K.paintArmchair], bed: [180, 250, 90, 236, K.paintBed],
   trophyCase: [150, 170, 75, 158, K.paintTrophyCase],
 };
@@ -52,6 +53,7 @@ export class Area extends Phaser.Scene {
     // props, each kind and variant baked once, standing at their base so they sort with the hamsters
     const ps = A.propScale || 1;   // an area can draw its furniture smaller (the house does)
     for (const p of A.props) {
+      if (p.kind === 'entrance') { addProp(this, p.name, p.x, p.y); continue; }   // from the prop library (src/props.js)
       const [w, h, ox, oy, paint] = PROPS[p.kind], key = ['prop', p.kind, p.v || 0, ps, A.id, p.label || ''].join('-');
       canvasTexture(this, key, w * ps, h * ps, RES, ctx => { ctx.scale(ps, ps); ctx.translate(ox, oy); paint(ctx, p.v || 0, p); });
       this.add.image(p.x, p.y, key).setOrigin(ox / w, oy / h).setScale(1 / RES).setDepth(p.y);

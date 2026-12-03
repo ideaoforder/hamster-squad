@@ -77,14 +77,15 @@ function windingPath(r, a, b) {
   return path;
 }
 
-// o: {id, seed, look: {ground, path, trees, bush, dead}, hub: [x, y], house, gate: {at, label, mound, to, entry},
+// o: {id, seed, look: {ground, path, trees, bush, dead}, hub: [x, y], house, gate: {at, to, entry},
 //     ends: [{side, along, to, entry, name, sign}]}
 function outdoors(o) {
   const r = rng(o.seed), w = W0, h = H0, L = o.look || {};
   const props = [], solids = [], placed = [], keepOut = [], exits = [], entries = {}, paths = [];
   const hub = o.hub;
   if (o.house) keepOut.push({x: hub[0] - 260, y: hub[1] - 380, w: 520, h: 470});
-  if (o.gate) keepOut.push({x: o.gate.at[0] - 230, y: o.gate.at[1] - 200, w: 460, h: 280});
+  if (o.gate) keepOut.push({x: o.gate.at[0] - 240, y: o.gate.at[1] - 290, w: 480, h: 370});
+  if (o.house && o.gate) paths.push(windingPath(r, [hub[0], hub[1] + 30], [o.gate.at[0], o.gate.at[1] + 40]));   // a path to a gate off the hub
   for (const e of o.ends) {
     const E = edge(e.side, e.along, w, h); e.E = E;
     keepOut.push({x: E.inside[0] - 150, y: E.inside[1] - 150, w: 300, h: 300});
@@ -134,10 +135,10 @@ function outdoors(o) {
     exits.push({x: dx - 30, y: dy - 26, w: 60, h: 22, to: 'house', entry: 'door'});
     entries.house = [dx, dy + 60];
   }
-  if (o.gate) {    // the dungeon gate's mound is solid, except under the arch
+  if (o.gate) {    // the dungeon entrance (src/props.js, one per region) is solid, except its opening
     const [gx, gy] = o.gate.at, G = o.gate;
-    props.push({kind: 'gate', x: gx, y: gy, label: G.label, mound: G.mound});
-    solids.push({x: gx - 180, y: gy - 70, w: 120, h: 76}, {x: gx + 60, y: gy - 70, w: 120, h: 76}, {x: gx - 60, y: gy - 110, w: 120, h: 60});
+    props.push({kind: 'entrance', name: 'entrance-' + G.entry, x: gx, y: gy});
+    solids.push({x: gx - 190, y: gy - 70, w: 130, h: 76}, {x: gx + 60, y: gy - 70, w: 130, h: 76}, {x: gx - 60, y: gy - 110, w: 120, h: 60});
     exits.push({x: gx - 50, y: gy - 40, w: 100, h: 36, to: G.to, entry: G.entry});
     entries.gate = [gx, gy + 60];
   }
@@ -150,20 +151,27 @@ function outdoors(o) {
   };
 }
 
-// The meadow: the hamster house in the top left, a path out to each region.
+// The meadow: the hamster house in the top left, a path out to each region, and the Shifting Cave.
 const ALONG = {north: 1280, south: 1100, west: 900, east: 700};
-function meadow() {
-  return outdoors({id: 'meadow', name: 'The Meadow', seed: 20261202, hub: [520, 380], house: true, flowers: true,
+function meadow(seed) {
+  return outdoors({id: 'meadow', name: 'The Meadow', seed, hub: [520, 380], house: true, flowers: true,
+    gate: {at: [1420, 1010], to: 'dungeon', entry: 'mystery'},
     ends: REGION_IDS.map(id => { const R = REGIONS[id]; return {side: R.side, along: ALONG[R.side], to: id, entry: 'meadow', name: id, sign: R.name}; })});
 }
 // A region: you come in from the meadow's side; its dungeon gate is at the far end.
-function region(id, k) {
+function region(id, seed) {
   const R = REGIONS[id], back = OPPOSITE[R.side];
   const gate = {north: [960, 300], south: [960, 1060], west: [330, 700], east: [1590, 700]}[R.side];
-  return outdoors({id, name: R.name, seed: 777 + k * 1013, hub: gate, look: R,
-    gate: {at: gate, label: R.name.toUpperCase(), mound: R.mound, to: 'dungeon', entry: id},
+  return outdoors({id, name: R.name, seed, hub: gate, look: R,
+    gate: {at: gate, to: 'dungeon', entry: id},
     ends: [{side: back, along: ALONG[R.side], to: 'meadow', entry: id, name: 'meadow'}]});
 }
 
-export const AREAS = {house: house(), meadow: meadow()};
-REGION_IDS.forEach((id, k) => { AREAS[id] = region(id, k); });
+// Every place, filled in by buildWorld when a game starts. The world's seed picks how the meadow and
+// regions are laid out (and their dungeons, src/dungeon.js), so a saved game keeps its world.
+export const AREAS = {};
+export function buildWorld(seed) {
+  for (const k of Object.keys(AREAS)) delete AREAS[k];
+  AREAS.house = house(); AREAS.meadow = meadow(seed);
+  REGION_IDS.forEach((id, k) => { AREAS[id] = region(id, seed + 1013 * (k + 1)); });
+}

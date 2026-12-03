@@ -7,7 +7,8 @@ import {showTouch} from '../input.js';
 import {TS, LANE, etype} from '../dungeon.js';
 import {REGIONS} from '../regions.js';
 import {bake} from '../paint.js';
-import {paintRoom, paintProp, PROP_SIZE, paintChest, CHEST_SIZE, TORCHES} from '../dungeon-art.js';
+import {paintRoom, TORCHES} from '../dungeon-art.js';
+import {addProp, propTexture} from '../props.js';
 
 const TAU = Math.PI * 2, RES = 2;
 
@@ -24,6 +25,7 @@ export class Room extends Phaser.Scene {
     this.things = [];                                                          // props, depth-sorted with everyone else
     this.built = null;
     this.chest = this.add.image(0, 0, '__DEFAULT').setOrigin(.5, 1).setVisible(false);
+    this.key = this.add.image(0, 0, '__DEFAULT').setVisible(false);
     this.under = this.add.graphics().setDepth(-3);
     this.over = this.add.graphics().setDepth(9000);
     this.views = new Map();   // game object -> sprite(s)
@@ -31,21 +33,17 @@ export class Room extends Phaser.Scene {
 
   // Paint the room. Only redone when the room or its doors change.
   build(room) {
-    const sig = this.g.roomSeq + ':' + room.cleared;
+    const sig = this.g.roomSeq + ':' + room.cleared + ':' + (this.g.doorsChanged || 0);
     if (this.built === sig) return;
     const fresh = this.built === null || !this.built.startsWith(this.g.roomSeq + ':');
     this.built = sig;
-    const region = this.g.dungeon.region, st = REGIONS[region].stone;
+    const D = this.g.dungeon, region = D.region, st = D.look.stone;
     bake(this, 'room-bg', 960, 528, 0, 0, c => paintRoom(c, room, room.cleared, st), RES);
     this.bg.setTexture('room-bg').setScale(1 / RES);
-    for (const t of this.things) t.destroy(); this.things = [];
-    for (const p of room.props) {
-      const key = 'dprop-' + p.kind + '-' + region, [w, h, ox, oy] = PROP_SIZE;
-      if (!this.textures.exists(key)) bake(this, key, w, h, ox, oy, c => paintProp(c, p.kind, st), RES);
-      this.things.push(this.add.image(p.c * TS + 24, (p.r + 1) * TS - 4, key).setOrigin(ox / w, oy / h).setScale(1 / RES).setDepth((p.r + 1) * TS - 6));
-    }
-    for (const open of [false, true]) { const key = 'chest-' + open, [w, h, ox, oy] = CHEST_SIZE;
-      if (!this.textures.exists(key)) bake(this, key, w, h, ox, oy, c => paintChest(c, open), RES); }
+    for (const t of this.things) t.destroy();
+    const lookId = st.floor[0];   // one set of prop pictures per kind of stone
+    this.things = room.props.map(p => addProp(this, p.kind, p.c * TS + 24, (p.r + 1) * TS - 4, st, lookId).setDepth((p.r + 1) * TS - 6).setVisible(!p.broken));
+    this.lookId = lookId; this.st = st;
     if (fresh) this.cameras.main.fadeIn(220, 20, 12, 10);
   }
 
@@ -64,8 +62,12 @@ export class Room extends Phaser.Scene {
     this.build(room);
     const ch = room.chest;
     this.chest.setVisible(!!(ch && room.chestShown));
-    if (ch && room.chestShown) { const [w, h, ox, oy] = CHEST_SIZE;
-      this.chest.setTexture('chest-' + ch.open).setOrigin(ox / w, oy / h).setScale(1 / RES).setPosition(ch.x, ch.y).setDepth(ch.y); }
+    const put = (img, name, x, y, s = 1) => { const t = propTexture(this, name, this.st, this.lookId); img.setTexture(t.key).setOrigin(t.ox, t.oy).setScale(t.scale * s).setPosition(x, y).setDepth(y); };
+    if (ch && room.chestShown) put(this.chest, (ch.big ? 'big-chest' : 'chest') + (ch.open ? '-open' : ''), ch.x, ch.y, ch.big ? 1.3 : 1);
+    const it = room.item, show = !!(it && it.shown && !it.taken);
+    this.key.setVisible(show);
+    if (show) put(this.key, 'key', it.x, it.y - Math.abs(Math.sin(g.time * 3)) * 6);
+    room.props.forEach((p, i) => { if (p.broken && this.things[i].visible) this.things[i].setVisible(false); });
     // torchlight, flickering
     this.glows.forEach((im, k) => { const f = 1 + Math.sin(g.time * 9 + k * 3) * .06 + Math.sin(g.time * 23 + k) * .04; im.setScale(f).setAlpha(.85 + (f - 1) * 2); });
 
@@ -95,7 +97,8 @@ export class Room extends Phaser.Scene {
       if (q.kind === 'bolt') v.img.setTint(0x7dff8f);
       v.img.setPosition(q.x, q.y).setRotation(q.kind === 'orb' || q.kind === 'bolt' ? 0 : Math.atan2(q.vy, q.vx)).setDepth(q.y + 30);
     }
-    for (const c of g.drops) { const v = this.view(c, () => ({img: this.add.image(0, 0, A.coin.key).setScale(1 / A.coin.res)}));
+    for (const c of g.drops) { const v = this.view(c, () => { if (c.heart) { const t = propTexture(this, 'heart'); return {img: this.add.image(0, 0, t.key).setOrigin(t.ox, t.oy).setScale(t.scale)}; }
+        return {img: this.add.image(0, 0, A.coin.key).setScale(1 / A.coin.res)}; });
       v.img.setPosition(c.x, c.y - 6 - Math.abs(Math.sin(g.time * 6 + c.x)) * 3).setDepth(c.y); }
     // floating numbers
     for (const f of g.fx) if (f.t === 'text') { const v = this.view(f, () => ({txt: this.add.text(0, 0, f.s, {fontFamily: FONT, fontSize: '20px', color: f.col, stroke: '#1a1222', strokeThickness: 4}).setOrigin(.5).setDepth(9500)}));

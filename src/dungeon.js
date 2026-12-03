@@ -16,50 +16,94 @@ export const OPP = {up: 'down', down: 'up', left: 'right', right: 'left'};
 // Where each door is, in pixels: the lane hamsters walk through (x0..x1 for top/bottom, y0..y1 for sides).
 export const LANE = {up: [432, 528], down: [432, 528], left: [240, 336], right: [240, 336]};
 
-const GRID = 5;   // the floor plan fits in a 5 x 5 grid; the entrance is bottom middle
+const GRID = 7;   // the floor plan fits in a 7 x 7 grid; the entrance is bottom middle
 
-// A new dungeon floor for a region. Each visit gets its own seed, so every trip is a different dungeon;
-// the region decides its monsters, its boss and the colour of its stone.
+// A dungeon floor for a region (or 'mystery', the Shifting Cave, which borrows a random region's look,
+// monsters and boss). Laid out like a Zelda dungeon: a long main path from the entrance to the boss,
+// side branches off it, small locked doors along the main path whose keys lie in the branches before
+// them, and the boss door, whose Big Key is in a chest past the last small lock. Rooms with a key or
+// the Big Key give it up once their monsters are beaten.
 export function makeDungeon(seed, region) {
-  const REG = REGIONS[region];
   const R = rng(seed), pick = a => a[Math.floor(R() * a.length)];
+  const look = region === 'mystery' ? mysteryLook(R) : REGIONS[region];
   const key = (x, y) => x + ',' + y, rooms = new Map();
   const add = (x, y) => { const r = {gx: x, gy: y, doors: {}, kind: 'fight', cleared: false, visited: false}; rooms.set(key(x, y), r); return r; };
-  const start = add(2, GRID - 1);
-  // grow: knock a door through from a random room into an empty neighbour, keeping corridors tidy
-  const target = 7 + Math.floor(R() * 3);
-  for (let guard = 0; rooms.size < target && guard < 500; guard++) {
-    const list = [...rooms.values()], from = R() < .6 ? list[list.length - 1 - Math.floor(R() * Math.min(3, list.length))] : pick(list);
+  const at = (r, d) => rooms.get(key(r.gx + DIRS[d][0], r.gy + DIRS[d][1]));
+  const start = add(3, GRID - 1);
+  // grow: knock a door through from a room into an empty neighbour. Mostly from the newest rooms (long
+  // winding corridors), sometimes from anywhere (side branches).
+  const target = 15 + Math.floor(R() * 6);
+  for (let guard = 0; rooms.size < target && guard < 4000; guard++) {
+    const list = [...rooms.values()], from = R() < .65 ? list[list.length - 1 - Math.floor(R() * Math.min(2, list.length))] : pick(list);
     const dir = pick(Object.keys(DIRS)), [dx, dy] = DIRS[dir], x = from.gx + dx, y = from.gy + dy;
     if (x < 0 || y < 0 || x >= GRID || y >= GRID || rooms.has(key(x, y))) continue;
     if (from === start && dir === 'down') continue;   // the entrance's bottom door leads outside
     const crowd = Object.values(DIRS).filter(([ax, ay]) => rooms.has(key(x + ax, y + ay))).length;
-    if (crowd > 1 && R() < .8) continue;
-    const r = add(x, y); from.doors[dir] = true; r.doors[OPP[dir]] = true;
+    if (crowd > 1 && R() < .85) continue;
+    const r = add(x, y); from.doors[dir] = true; r.doors[OPP[dir]] = true; r.parent = from;
   }
-  // how far each room is from the entrance
+  // how far each room is from the entrance (the rooms form a tree, so this is the only way there)
   const depth = new Map([[start, 0]]), queue = [start];
-  while (queue.length) { const r = queue.shift(); for (const d of Object.keys(r.doors)) { const n = rooms.get(key(r.gx + DIRS[d][0], r.gy + DIRS[d][1])); if (n && !depth.has(n)) { depth.set(n, depth.get(r) + 1); queue.push(n); } } }
-  const byDepth = [...rooms.values()].sort((a, b) => depth.get(b) - depth.get(a));
-  const boss = byDepth[0];
-  const ends = byDepth.filter(r => r !== boss && r !== start && Object.keys(r.doors).length === 1);
-  const treasure = ends[0] || byDepth.find(r => r !== boss && r !== start);
+  while (queue.length) { const r = queue.shift(); for (const d of Object.keys(r.doors)) { const n = at(r, d); if (n && !depth.has(n)) { depth.set(n, depth.get(r) + 1); queue.push(n); } } }
+  const all = [...rooms.values()], boss = all.reduce((a, b) => depth.get(b) > depth.get(a) ? b : a);
+  const path = []; for (let r = boss; r; r = r.parent) path.unshift(r);   // the main path, entrance to boss
+  const onPath = new Set(path), dirTo = (a, b) => Object.keys(DIRS).find(d => at(a, d) === b);
+  const lockEdge = (a, b, kind) => { a.doors[dirTo(a, b)] = kind; b.doors[dirTo(b, a)] = kind; };
+  // which part of the dungeon a room is in: how many locked doors lie between it and the entrance
+  const segment = r => { let n = 0; for (let x = r; x.parent; x = x.parent) if (x.doors[dirTo(x, x.parent)] === 'lock' || x.doors[dirTo(x, x.parent)] === 'boss') n++; return n; };
+  const offPath = r => !onPath.has(r) && r !== start;
+  const deepest = list => list.sort((a, b) => depth.get(b) - depth.get(a))[0];
+  // small locks along the main path, each with its key somewhere before it (in a side branch if there is one)
+  const nLocks = Math.min(3, Math.floor((path.length - 2) / 2));
+  const spots = []; for (let k = 1; k <= nLocks; k++) spots.push(Math.max(1, Math.round(k * (path.length - 2) / (nLocks + 1))));
+  const used = new Set([start, boss]);
+  for (const i of [...new Set(spots)]) {
+    const before = all.filter(r => segment(r) === segment(path[i]) && depth.get(r) <= depth.get(path[i]) + 99 && !used.has(r) && isBefore(r, path[i + 1]));
+    const keyRoom = deepest(before.filter(offPath)) || deepest(before.filter(r => r !== start && onPath.has(r) && depth.get(r) <= i));
+    if (!keyRoom) continue;
+    lockEdge(path[i], path[i + 1], 'lock'); keyRoom.reward = 'key'; used.add(keyRoom);
+  }
+  // the boss door, and the Big Key past the last small lock
+  lockEdge(path[path.length - 2], boss, 'boss');
+  const last = segment(path[path.length - 2]);
+  const late = all.filter(r => segment(r) === last && r !== boss && !used.has(r) && r !== start);
+  const bigKeyRoom = deepest(late.filter(offPath)) || deepest(late) || path[path.length - 2];
+  bigKeyRoom.reward = 'bigkey'; used.add(bigKeyRoom);
+  // a healing treasure chest in a dead end nobody else is using
+  const treasure = deepest(all.filter(r => !used.has(r) && Object.keys(r.doors).length === 1));
   start.kind = 'start'; start.cleared = true; start.doors.down = 'exit';
   boss.kind = 'boss'; if (treasure) treasure.kind = 'treasure';
 
-  for (const r of rooms.values()) {
+  // is room r reachable without going through `child` (that is, not in child's branch)?
+  function isBefore(r, child) { for (let x = r; x; x = x.parent) if (x === child) return false; return true; }
+
+  for (const r of all) {
     r.depth = depth.get(r); r.seed = Math.floor(R() * 1e9);   // for drawing it
-    r.props = r.kind === 'start' ? layout(R, 'statues') : r.kind === 'boss' ? layout(R, 'statues4') : layout(R, pick(['barrels', 'graves', 'statues', 'statues4', 'mixed', 'empty']));
+    r.props = r.kind === 'start' ? layout(R, 'statues') : r.kind === 'boss' ? layout(R, 'statues4') : layout(R, pick(['barrels', 'graves', 'statues', 'statues4', 'mixed', 'pots', 'barrels', 'empty']));
     r.decor = decor(R, r.props);
-    // near the entrance, the region's first two monsters; deeper in, its third (the big one, one per room) too
-    r.pool = REG.monsters.slice(0, r.depth >= 2 ? 3 : 2);
-    const n = r.kind === 'start' ? 0 : r.kind === 'treasure' ? 2 : Math.min(5, 2 + r.depth);
+    // near the entrance, the first two monsters; deeper in, the third (the big one, one per room) too
+    r.pool = look.monsters.slice(0, r.depth >= 3 ? 3 : 2);
+    const quiet = r.kind === 'fight' && !r.reward && R() < .15;   // a breather now and then
+    const n = r.kind === 'start' || quiet ? 0 : r.kind === 'treasure' ? 2 : Math.min(5, 2 + Math.floor(r.depth / 3));
     r.enemies = Array.from({length: n}, () => pick(r.pool));
-    const big = REG.monsters[2]; let k = 0; r.enemies = r.enemies.map(t => t === big && k++ ? REG.monsters[0] : t);
-    if (r.kind === 'boss') { r.enemies = [REG.boss]; r.pool = [REG.monsters[0]]; }
-    r.chest = r.kind === 'treasure' ? {x: 480, y: 312, open: false} : null;
+    const big = look.monsters[2]; let k = 0; r.enemies = r.enemies.map(t => t === big && k++ ? look.monsters[0] : t);
+    if (r.kind === 'boss') { r.enemies = [look.boss]; r.pool = [look.monsters[0]]; }
+    if (quiet) r.cleared = true;
+    r.chest = r.kind === 'treasure' ? {x: 480, y: 312, open: false, gives: 'heal'} : r.reward === 'bigkey' ? {x: 480, y: 312, open: false, gives: 'bigkey', big: true} : null;
+    r.item = r.reward === 'key' ? {kind: 'key', x: 480, y: 300, taken: false} : null;
+    if (r.cleared) { if (r.chest) r.chestShown = true; if (r.item) r.item.shown = true; }
+    delete r.parent;
   }
-  return {seed, region, rooms, start: key(start.gx, start.gy), key, grid: GRID};
+  const home = region === 'mystery' ? {area: 'meadow', entry: 'gate'} : {area: region, entry: 'gate'};
+  return {seed, region, look, home, rooms, start: key(start.gx, start.gy), key, grid: GRID, keys: 0, bigKey: false};
+}
+
+// The Shifting Cave: a different look, mix of monsters and boss every visit.
+function mysteryLook(R) {
+  const ids = Object.keys(REGIONS), from = REGIONS[ids[Math.floor(R() * ids.length)]];
+  const small = ids.flatMap(i => REGIONS[i].monsters.slice(0, 2)), big = ids.map(i => REGIONS[i].monsters[2]);
+  const a = small[Math.floor(R() * small.length)]; let b = a; while (b === a) b = small[Math.floor(R() * small.length)];
+  return {name: 'Shifting Cave', stone: from.stone, monsters: [a, b, big[Math.floor(R() * big.length)]], boss: REGIONS[ids[Math.floor(R() * ids.length)]].boss};
 }
 
 // Props for the four corners, written for the top-left one and mirrored to the others.
@@ -70,6 +114,7 @@ const LAYOUTS = {
   statues: [[4, 3, 'statue']],
   statues4: [[3, 3, 'statue'], [6, 3, 'statue']],
   mixed: [[1, 2, 'crate2'], [2, 2, 'barrel'], [5, 3, 'statue']],
+  pots: [[1, 2, 'pot'], [2, 2, 'pot'], [1, 3, 'pot'], [6, 3, 'statue']],
   empty: [],
 };
 function layout(R, name) {
@@ -91,10 +136,10 @@ function decor(R, props) {
   return out;
 }
 
-// Solid boxes: the props, plus the chest once it's there.
+// Solid boxes: the props (until smashed), plus the chest once it's there.
 export function roomSolids(room) {
-  const s = room.props.map(p => ({x: p.c * TS + 4, y: p.r * TS + 10, w: TS - 8, h: TS - 14}));
-  if (room.chest && room.chestShown) s.push({x: room.chest.x - 22, y: room.chest.y - 30, w: 44, h: 30});
+  const s = room.props.filter(p => !p.broken).map(p => ({x: p.c * TS + 4, y: p.r * TS + 10, w: TS - 8, h: TS - 14}));
+  if (room.chest && room.chestShown) { const w = room.chest.big ? 60 : 44; s.push({x: room.chest.x - w / 2, y: room.chest.y - 30, w, h: 30}); }
   return s;
 }
 

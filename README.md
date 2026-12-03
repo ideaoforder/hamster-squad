@@ -6,9 +6,14 @@ iPads with controllers, up to 4 players.
 
 - `index.html`: the game (Phaser 4, vendored in `vendor/`). Code in `src/`:
   - `game.js`: the rules (players, classes, monsters, rooms, combat, pause) as plain data and logic, no drawing.
-  - `dungeon.js`: a region's dungeon floor, generated from a seed: screen-sized rooms joined by doors, a treasure room,
+  - `dungeon.js`: a region's dungeon floor, generated from the world's seed (the Shifting Cave in the meadow is new
+    every visit): a long main path with side branches, small locked doors whose keys drop in rooms before them, and a
+    boss door opened by the Big Key; screen-sized rooms joined by doors, a treasure room,
     a boss room; doors shut until a room's monsters are beaten.
-  - `dungeon-art.js`: paints dungeon rooms, props and chests in code, in each region's stone (`stone` in `regions.js`).
+  - `dungeon-art.js`: paints dungeon rooms in code, in each region's stone (`stone` in `regions.js`).
+  - `props.js`: the prop library: chests, keys, hearts, breakable crates/barrels/pots, statues, gravestones, and a
+    dungeon entrance for each region. Each is one reusable picture (per region look); drawn art can replace any of
+    them (`PROP_FILES`, `assets/props/<name>.png`).
   - `wardrobe.js`: the dress-up screen's logic (class, hat, shirt, back, shoes, fur, primary, accent); looks saved per player slot.
   - `kit.js`: the scene kit: code-drawn places and props in the hamsters' style (house inside and out, wardrobe,
     dresser, mirror, rug, grass, path, trees, bushes, rocks, flowers, dungeon gate).
@@ -33,3 +38,8 @@ iPads with controllers, up to 4 players.
 - `tools/cut_turnaround.py <sheet> <name> <height> [--out dir] [--crop x0,y0,x1,y1]`: cuts a 2x2 magenta turnaround
   (front, back, left, right) into four pictures: monsters into `assets/monsters/` (`art` in `ETYPES`), villagers into
   `assets/villagers/`.
+
+## Saves
+
+The browser keeps the world's seed (`dungeon-hamsters-world`), which bosses are beaten, and each player's outfit.
+Pause and hold special to start a new world (outfits are kept).
