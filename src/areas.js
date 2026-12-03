@@ -87,7 +87,9 @@ function outdoors(o) {
   if (o.house) keepOut.push({x: hub[0] - 260, y: hub[1] - 380, w: 520, h: 470});
   const gates = o.gates || (o.gate ? [o.gate] : []);
   const size = G => ENTRANCES[G.entry] || {w: 440, h: 300};
+  if (o.shop) keepOut.push({x: o.shop[0] - 190, y: o.shop[1] - 290, w: 380, h: 400});
   for (const G of gates) { const E = size(G); keepOut.push({x: G.at[0] - E.w / 2 - 30, y: G.at[1] - E.h - 20, w: E.w + 60, h: E.h + 100}); }
+  if (o.house && o.shop) paths.push(windingPath(r, [hub[0], hub[1] + 30], [o.shop[0], o.shop[1] + 60]));
   if (o.house) for (const G of gates) paths.push(windingPath(r, [hub[0], hub[1] + 30], [G.at[0], G.at[1] + 40]));   // paths to gates off the hub
   for (const e of o.ends) {
     const E = edge(e.side, e.along, w, h); e.E = E;
@@ -111,7 +113,7 @@ function outdoors(o) {
     put('sign', s[0], s[1], 60, 10, {label: e.sign}); }
   // the locals stand beside the paths, a little way along (src/villagers.js)
   const npcs = [], interact = [];
-  VILLAGERS.filter(v => v.area === o.id).forEach((v, k) => {
+  VILLAGERS.filter(v => v.area === o.id && !v.at).forEach((v, k) => {
     const p = paths[k % paths.length];
     for (let tries = 0; tries < 80; tries++) {
       const [px, py] = p[Math.floor(p.length * (.3 + r() * .4))], a = r() * Math.PI * 2, x = px + Math.cos(a) * 80, y = py + Math.sin(a) * 60;
@@ -121,6 +123,13 @@ function outdoors(o) {
       break;
     }
   });
+  if (o.shop) {   // the shop: a stall with its keeper behind the counter (src/props.js, src/shop.js)
+    const [sx, sy] = o.shop;
+    props.push({kind: 'lib', name: 'shop-stall', x: sx, y: sy});
+    solids.push({x: sx - 150, y: sy - 84, w: 300, h: 88});
+    interact.push({kind: 'shop', x: sx, y: sy + 40, r: 95, label: 'Shop'});
+    for (const v of VILLAGERS.filter(v => v.at === 'shop')) npcs.push({...v, x: sx, y: sy - 96});
+  }
   // scattered trees, bushes and rocks, kept off the paths and away from the house and gate
   const scatter = (kind, n, d, pathGap, solidR) => { for (let tries = 0, k = 0; k < n && tries < n * 40; tries++) {
     const x = 120 + r() * (w - 240), y = 150 + r() * (h - 260), kd = kind === 'tree' ? aTree() : kind;
@@ -159,7 +168,7 @@ function outdoors(o) {
 // sealed gate to the Last Dungeon (it opens once all four bosses are beaten).
 const ALONG = {north: 1280, south: 1100, west: 900, east: 700};
 function meadow(seed) {
-  return outdoors({id: 'meadow', name: 'The Meadow', seed, hub: [520, 380], house: true, flowers: true,
+  return outdoors({id: 'meadow', name: 'The Meadow', seed, hub: [520, 380], house: true, flowers: true, shop: [880, 690],
     gates: [{at: [1420, 1010], to: 'dungeon', entry: 'mystery', name: 'cave'},
       {at: [1020, 360], to: 'dungeon', entry: 'final', name: 'final', sealed: true}],
     ends: REGION_IDS.map(id => { const R = REGIONS[id]; return {side: R.side, along: ALONG[R.side], to: id, entry: 'meadow', name: id, sign: R.name}; })});

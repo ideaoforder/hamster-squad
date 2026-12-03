@@ -1,5 +1,6 @@
-// Every input source reports the same shape: {mx, my, atk, sp, swap}, or null when not connected.
-// Sources: 'kb1' (WASD J K Q), 'kb2' (arrows , . /), 'touch' (on-screen stick and buttons), 'gp0'..'gp3'.
+// Every input source reports the same shape: {mx, my, atk, sp, swap, item}, or null when not connected.
+// Sources: 'kb1' (WASD J K Q, L item), 'kb2' (arrows , . /, ' item), 'touch' (on-screen stick and buttons), 'gp0'..'gp3'
+// (A/X attack, B special, Y item, L/R swap).
 
 const keys = new Set();
 addEventListener('keydown', e => {
@@ -22,7 +23,7 @@ const padCount = () => pads().filter(p => p && p.connected).length;
 const keyboardOff = () => tablet && padCount() > 0;
 
 // ---------- touch ----------
-export const touch = {mx: 0, my: 0, atk: false, sp: false, swap: false, pause: false, tap: false};
+export const touch = {mx: 0, my: 0, atk: false, sp: false, swap: false, item: false, pause: false, tap: false};
 const tEl = document.getElementById('touch'), base = document.getElementById('base'), knob = document.getElementById('knob');
 let stick = null, sx0 = 0, sy0 = 0;
 addEventListener('pointerdown', e => {
@@ -43,7 +44,7 @@ addEventListener('pointermove', e => {
 });
 const endStick = e => { if (e.pointerId !== stick) return; stick = null; touch.mx = touch.my = 0; base.style.display = knob.style.display = 'none'; };
 addEventListener('pointerup', endStick); addEventListener('pointercancel', endStick);
-for (const [id, k] of [['atk', 'atk'], ['sp', 'sp'], ['sw', 'swap']]) {
+for (const [id, k] of [['atk', 'atk'], ['sp', 'sp'], ['sw', 'swap'], ['it', 'item']]) {
   const el = document.getElementById(id);
   el.addEventListener('pointerdown', e => { e.preventDefault(); touch[k] = true; el.classList.add('on'); });
   const up = () => { touch[k] = false; el.classList.remove('on'); };
@@ -65,12 +66,12 @@ function gp(i) {
   let mx = g.axes[0] || 0, my = g.axes[1] || 0;
   if (Math.hypot(mx, my) < .25) { mx = 0; my = 0; }
   if (b(14)) mx = -1; if (b(15)) mx = 1; if (b(12)) my = -1; if (b(13)) my = 1;
-  return {mx, my, atk: b(0) || b(2) || b(7), sp: b(1) || b(3) || b(6), swap: b(4) || b(5) || b(8), pause: b(9)};
+  return {mx, my, atk: b(0) || b(2) || b(7), sp: b(1) || b(6), item: b(3), swap: b(4) || b(5) || b(8), pause: b(9)};
 }
 const SOURCES = {
-  kb1: () => keyboardOff() ? null : {mx: K('KeyD') - K('KeyA'), my: K('KeyS') - K('KeyW'), atk: !!(K('KeyJ') || K('Space')), sp: !!K('KeyK'), swap: !!K('KeyQ'), pause: !!(K('Escape') || K('KeyP') || K('Enter'))},
-  kb2: () => keyboardOff() ? null : {mx: K('ArrowRight') - K('ArrowLeft'), my: K('ArrowDown') - K('ArrowUp'), atk: !!K('Comma'), sp: !!K('Period'), swap: !!K('Slash')},
-  touch: () => ({mx: touch.mx, my: touch.my, atk: touch.atk, sp: touch.sp, swap: touch.swap, pause: touch.pause}),
+  kb1: () => keyboardOff() ? null : {mx: K('KeyD') - K('KeyA'), my: K('KeyS') - K('KeyW'), atk: !!(K('KeyJ') || K('Space')), sp: !!K('KeyK'), swap: !!K('KeyQ'), item: !!K('KeyL'), pause: !!(K('Escape') || K('KeyP') || K('Enter'))},
+  kb2: () => keyboardOff() ? null : {mx: K('ArrowRight') - K('ArrowLeft'), my: K('ArrowDown') - K('ArrowUp'), atk: !!K('Comma'), sp: !!K('Period'), swap: !!K('Slash'), item: !!K('Quote')},
+  touch: () => ({mx: touch.mx, my: touch.my, atk: touch.atk, sp: touch.sp, swap: touch.swap, item: touch.item, pause: touch.pause}),
 };
 export const read = id => id.startsWith('gp') ? gp(+id.slice(2)) : SOURCES[id]();
 export function deviceIds() {
@@ -87,5 +88,5 @@ export function pausePressed() {
 // True when a source is asking to join: any button, or (keyboards) moving, or (touch) a tap.
 export function wantsJoin(id) {
   const i = read(id); if (!i) return false;
-  return i.atk || i.sp || i.swap || (id.startsWith('kb') && (i.mx || i.my)) || (id === 'touch' && touch.tap);
+  return i.atk || i.sp || i.swap || i.item || (id.startsWith('kb') && (i.mx || i.my)) || (id === 'touch' && touch.tap);
 }

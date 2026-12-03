@@ -4,6 +4,8 @@ import {W, H, CLASSES, ORDER, LOOKS, PCOL, FONT, hex} from '../config.js';
 import {LiveSprite, HamsterSprite} from '../actors.js';
 import {isTouch} from '../input.js';
 import {ROWS, ROW_LABEL, valueLabel, swatch} from '../wardrobe.js';
+import {ITEMS, STOCK, BAG, BUFFS} from '../shop.js';
+import {propTexture} from '../props.js';
 
 const big = (size, color) => ({fontFamily: FONT, fontSize: size + 'px', color, stroke: '#1a1222', strokeThickness: Math.round(size / 6)});
 const small = (size, color, bold = true) => ({fontFamily: 'system-ui, sans-serif', fontStyle: bold ? 'bold' : 'normal', fontSize: size + 'px', color});
@@ -40,8 +42,8 @@ export class Hud extends Phaser.Scene {
     });
     this.joinText = this.add.text(W / 2, 412, isTouch ? 'Tap to join' : 'Press any key or controller button to join', big(26, '#ffffff')).setOrigin(.5);
     this.title.add([this.joinText, this.add.text(W / 2, 452, (isTouch
-      ? ['Left side: drag to move · ATK attack · SPECIAL special · SWAP change class', 'Controllers: A attack · B special · L/R swap class']
-      : ['P1: WASD move · J attack · K special · Q swap class', 'P2: Arrows move · , attack · . special · / swap', 'Controllers: A attack · B special · L/R swap class']).join('\n'),
+      ? ['Left side: drag to move · ATK attack · SPECIAL special · ITEM use item · SWAP change class', 'Controllers: A attack · B special · Y item · L/R swap class']
+      : ['P1: WASD move · J attack · K special · L item · Q swap class', "P2: Arrows move · , attack · . special · ' item · / swap", 'Controllers: A attack · B special · Y item · L/R swap class']).join('\n'),
       {...small(13, '#d9d2e6'), align: 'center', lineSpacing: 6}).setOrigin(.5, 0)]);
     // the wardrobe: one panel per player
     this.wardGfx = this.add.graphics();
@@ -57,12 +59,38 @@ export class Hud extends Phaser.Scene {
       this.ward.add([ham.image, join, ...rows.flatMap(r => [r.label, r.value])]);
       return {x, y, ham, rows, join};
     });
+    // the shop: one panel per shopper
+    this.shopGfx = this.add.graphics();
+    const icon = (id, x, y, size) => { const t = propTexture(this, id); return this.add.image(x, y, t.key).setOrigin(t.ox, t.oy).setScale(t.scale * size / 56); };
+    this.icon = icon;
+    this.shopPanels = [0, 1, 2, 3].map(i => {
+      const x = 14 + i * 236, y = 66;
+      const rows = STOCK.map((id, k) => ({id, img: icon(id, x + 26, y + 92 + k * 34, 30),
+        name: this.add.text(x + 46, y + 70 + k * 34, ITEMS[id].name, small(13, '#ffffff')),
+        price: this.add.text(x + 212, y + 70 + k * 34, String(ITEMS[id].price), small(13, '#ffd23f')).setOrigin(1, 0)}));
+      const P = {x, y, rows,
+        head: this.add.text(x + 112, y + 12, "Remy's Shop", big(22, '#ffd23f')).setOrigin(.5, 0),
+        coins: this.add.text(x + 112, y + 42, '', small(13, '#ffe066')).setOrigin(.5, 0),
+        blurb: this.add.text(x + 112, y + 346, '', {...small(12, '#e6dcf5', false), align: 'center', wordWrap: {width: 204}}).setOrigin(.5, 0),
+        msg: this.add.text(x + 112, y + 382, '', small(13, '#9effa0')).setOrigin(.5, 0),
+        foot: this.add.text(x + 112, y + 420, 'Attack: buy · Special: leave', small(11, '#b9b2c4')).setOrigin(.5, 0),
+        bagLabel: this.add.text(x + 14, y + 398, 'Bag', small(11, '#b9b2c4')),
+        bag: [0, 1, 2].map(k => icon('health-potion', x + 60 + k * 30, y + 418, 26))};
+      P.all = [P.head, P.coins, P.blurb, P.msg, P.foot, P.bagLabel, ...P.bag, ...rows.flatMap(r => [r.img, r.name, r.price])];
+      return P;
+    });
+    // what each player carries (under their panel) and what's working on them
+    this.carry = [0, 1, 2, 3].map(i => {
+      const x = 8 + i * 198, y = 62;
+      return {bag: [0, 1, 2].map(k => icon('health-potion', x + 14 + k * 26, y + 26, 24)),
+        buffs: Object.keys(BUFFS).map((id, k) => ({img: icon(id, x + 100 + k * 24, y + 26, 22), t: this.add.text(x + 100 + k * 24, y + 27, '', small(9, '#ffffff')).setOrigin(.5, 0)}))};
+    });
     // paused
     this.pauseBox = this.add.container(0, 0, [this.add.rectangle(0, 0, W, H, 0x0f0a16, .72).setOrigin(0),
       this.add.text(W / 2, 170, 'Paused', big(60, '#ffd23f')).setOrigin(.5),
-      this.add.text(W / 2, 240, (isTouch ? ['Drag on the left to move · ATK attack · SPECIAL special · SWAP class'] :
-        ['P1: WASD move · J attack · K special · Q swap class', 'P2: Arrows move · , attack · . special · / swap'])
-        .concat(['Controllers: stick or D-pad move · A attack · B special · L/R swap class']).join('\n'), {...small(15, '#e6dcf5'), align: 'center', lineSpacing: 8}).setOrigin(.5, 0),
+      this.add.text(W / 2, 240, (isTouch ? ['Drag on the left to move · ATK attack · SPECIAL special · ITEM item · SWAP class'] :
+        ['P1: WASD move · J attack · K special · L item · Q swap class', "P2: Arrows move · , attack · . special · ' item · / swap"])
+        .concat(['Controllers: stick or D-pad move · A attack · B special · Y item · L/R swap class']).join('\n'), {...small(15, '#e6dcf5'), align: 'center', lineSpacing: 8}).setOrigin(.5, 0),
       this.add.text(W / 2, 380, isTouch ? 'Tap II to keep playing' : 'Press Start (or Esc) to keep playing', big(24, '#ffffff')).setOrigin(.5),
       this.add.text(W / 2, 470, 'Hold special to start a new world (outfits are kept)', small(13, 'rgba(230,220,245,.6)')).setOrigin(.5)]).setDepth(100);
     this.pauseBar = this.add.graphics().setDepth(101);
@@ -75,7 +103,7 @@ export class Hud extends Phaser.Scene {
     const o = this.gfx; o.clear();
     const R = window.HamsterRig;
     const dressing = g.players.filter(p => p.menu.open), dress = dressing.length > 0, title = g.state === 'title', over = g.state === 'over';
-    this.drawWardrobe(g, dress);
+    this.drawWardrobe(g, dress); this.drawShop(g, title);
     this.pauseBox.setVisible(g.paused); this.pauseBar.clear();
     if (g.paused && g.newWorldT > 0) { this.pauseBar.fillStyle(0x000000, .5); this.pauseBar.fillRoundedRect(W / 2 - 150, 488, 300, 12, 6);
       this.pauseBar.fillStyle(0xffd23f, 1); this.pauseBar.fillRoundedRect(W / 2 - 150, 488, 300 * Math.min(1, g.newWorldT / 2.5), 12, 6); }
@@ -83,7 +111,8 @@ export class Hud extends Phaser.Scene {
     // player panels
     this.slots.forEach((s, i) => {
       // empty slots only show before anyone joins; then a small hint in the corner says more can join
-      if (title || !g.players[i] || g.players[i].menu.open) { s.join.setVisible(false); s.name.setVisible(false); s.sp.setVisible(false); s.portrait.image.setVisible(false); return; }
+      const c = this.carry[i]; for (const im of c.bag) im.setVisible(false); for (const b of c.buffs) { b.img.setVisible(false); b.t.setText(''); }
+      if (title || !g.players[i] || g.players[i].menu.open || g.players[i].shop.open) { s.join.setVisible(false); s.name.setVisible(false); s.sp.setVisible(false); s.portrait.image.setVisible(false); return; }
       const p = g.players[i], {x, y} = s;
       o.fillStyle(0x0f0a16, .72); o.fillRoundedRect(x, y, 190, 52, 10);
       if (!p) { o.lineStyle(2, 0xffffff, .18); o.strokeRoundedRect(x, y, 190, 52, 10); }   // (only drawn when nobody has joined yet)
@@ -99,6 +128,13 @@ export class Hud extends Phaser.Scene {
       o.fillStyle(0x2a2233, 1); o.fillRoundedRect(x + 54, y + 36, 128, 9, 4);
       if (frac > 0) { o.fillStyle(ready ? hex(C.color) : 0x6a6275, 1); o.fillRoundedRect(x + 54, y + 36, Math.max(8, 128 * frac), 9, 4); }
       s.sp.setText(ready ? C.special + ' ready' : C.special).setColor(ready ? '#ffffff' : '#b9b2c4');
+      // the bag (the first item is the one the item button uses) and timed items still working
+      const busy = p.bag.length || Object.keys(p.buffs).length;
+      if (busy) { o.fillStyle(0x0f0a16, .6); o.fillRoundedRect(x, y + 54, 190, 34, 8); }
+      p.bag.forEach((id, k) => { const t = propTexture(this, id); c.bag[k].setTexture(t.key).setOrigin(t.ox, t.oy).setVisible(true); });
+      if (p.bag.length) { o.lineStyle(2, 0xffd23f, .9); o.strokeRoundedRect(x + 3, y + 57, 22, 28, 5); }
+      Object.keys(BUFFS).forEach((id, k) => { const left = p.buffs[id]; if (!left) return;
+        c.buffs[k].img.setVisible(true).setAlpha(left < 3 && Math.floor(g.time * 6) % 2 ? .4 : 1); c.buffs[k].t.setText(String(Math.ceil(left))); });
     });
     this.moreHint.setText(!title && g.players.length < 4 ? `P${g.players.length + 1}: press any button to join` : '');
     // coins
@@ -119,6 +155,30 @@ export class Hud extends Phaser.Scene {
       this.joinText.setVisible(Math.floor(g.time * 2) % 2 === 0);
     }
     this.overText.setVisible(over); this.overAgain.setVisible(over && g.endT > 1.2);
+  }
+
+  drawShop(g, title) {
+    const o = this.shopGfx; o.clear();
+    this.shopPanels.forEach((P, i) => {
+      const p = !title && g.players[i] && g.players[i].shop.open ? g.players[i] : null;
+      for (const e of P.all) e.setVisible(!!p);
+      if (!p) return;
+      const {x, y} = P, m = p.shop;
+      o.fillStyle(0x221b2c, .96); o.fillRoundedRect(x, y, 224, 440, 14);
+      o.lineStyle(3, hex(PCOL[i]), 1); o.strokeRoundedRect(x, y, 224, 440, 14);
+      P.coins.setText('Coins: ' + g.coins);
+      P.rows.forEach((r, k) => {
+        const sel = k === m.row, ry = y + 64 + k * 34, cant = g.coins < ITEMS[r.id].price;
+        if (sel) { o.fillStyle(hex(PCOL[i]), .3); o.fillRoundedRect(x + 6, ry, 212, 32, 7); }
+        r.name.setColor(sel ? '#ffffff' : '#d9d2e6'); r.price.setColor(cant ? '#8d8496' : '#ffd23f'); r.img.setAlpha(cant && !sel ? .6 : 1);
+      });
+      o.fillStyle(0xf2b81f, 1); P.rows.forEach((r, k) => o.fillCircle(x + 196 - r.price.width, y + 79 + k * 34, 5));
+      P.blurb.setText(ITEMS[STOCK[m.row]].blurb);
+      P.msg.setText(m.msgT > 0 ? m.msg : '').setColor(m.msg.startsWith('Bought') ? '#9effa0' : '#ff8a8a');
+      P.bag.forEach((im, k) => { const id = p.bag[k];
+        o.fillStyle(0x2d2638, 1); o.fillRoundedRect(x + 47 + k * 30, y + 392, 26, 30, 6);
+        if (id) { const t = propTexture(this, id); im.setTexture(t.key).setOrigin(t.ox, t.oy).setVisible(true); } else im.setVisible(false); });
+    });
   }
 
   drawWardrobe(g, on) {

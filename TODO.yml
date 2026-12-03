@@ -238,6 +238,25 @@ tasks:
       - {name: entrance-sands, size: "400x260", note: "Sunscorch: a stepped sandstone gate with a sun disc"}
       - {name: entrance-mystery, size: "400x260", note: "the Shifting Cave in the meadow: a rocky mound with a swirling purple portal"}
 
+  - id: items
+    status: todo
+    file: art/raw/props/items.png
+    reference: art/sketches/items.jpg
+    what: >
+      The shop's goods, from the drawing in art/sketches/items.jpg, in the same style as the props sheet
+      (thick dark outline, soft shading). One picture each on flat magenta, in a grid like the props sheet,
+      each about the size of the key. They're drawn in code for now (src/props.js).
+    items:
+      - {name: red-moon-fruit, note: "a round red fruit with moon craters and a curly stem"}
+      - {name: sun-fruit, note: "a flower-shaped fruit like the sun, with a sleepy sun face"}
+      - {name: cold-fruit, note: "a lumpy icy-blue fruit with a snowflake on it"}
+      - {name: balloon-fruit, note: "a round fruit tied off at the bottom like a balloon"}
+      - {name: magic-fruit, note: "a dark pear-shaped fruit, swirly and sparkly"}
+      - {name: health-potion, note: "round flask with a long neck and a cork, red inside"}
+      - {name: poison-potion, note: "the same flask, green inside"}
+      - {name: strength-potion, note: "the same flask, orange inside"}
+      - {name: shop-stall, size: "320x250", note: "optional: Remy's fruit stand, a counter under a striped awning with a SHOP sign"}
+
   - id: effects
     status: todo
     file: art/raw/effects.png

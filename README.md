@@ -18,6 +18,8 @@ iPads with controllers, up to 4 players.
   - `kit.js`: the scene kit: code-drawn places and props in the hamsters' style (house inside and out, wardrobe,
     dresser, mirror, rug, grass, path, trees, bushes, rocks, flowers, dungeon gate).
   - `areas.js`: places as data: the hamster house (from `art/sketches/`), the meadow, and the four regions, generated from seeds.
+  - `shop.js`: Remy's shop in the meadow: what it sells (fruit and potions from `art/sketches/items.jpg`), prices,
+    and the shop menu. Each player carries up to 3 items; the item button uses the first. Effects are in `Game.useItem`.
   - `villagers.js`: the locals (who, where, their name and what they say). Walk up and press attack to talk.
   - `regions.js`: the four regions around the meadow (Frostwood, Old Ruins, Red Moon Town, Sunscorch Ruins): their colours,
     monsters, boss and dungeon tint. Each boss rules one region; its dungeon is at the region's far end.
@@ -46,7 +48,7 @@ iPads with controllers, up to 4 players.
 ## Saves
 
 The browser keeps the world's seed (`dungeon-hamsters-world`), which bosses are beaten, each dungeon's progress
-(rooms cleared, doors unlocked, keys, chests, smashed pots: `dungeon-hamsters-progress`), and each player's outfit.
+(rooms cleared, doors unlocked, keys, chests, smashed pots: `dungeon-hamsters-progress`), each player's outfit, coins, and what's in each bag.
 The Last Dungeon's gate in the meadow opens once all four bosses are beaten; at its heart they all come back, one
 after another.
 Pause and hold special to start a new world (outfits are kept; everything else starts over).

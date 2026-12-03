@@ -11,6 +11,7 @@ import {read, deviceIds, wantsJoin, touch, pausePressed} from './input.js';
 import {stepWardrobe, newMenu, lookFor, saveLooks} from './wardrobe.js';
 import {AREAS, buildWorld} from './areas.js';
 import {breakable} from './props.js';
+import {ITEMS, BUFFS, newShop, stepShop} from './shop.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -19,7 +20,7 @@ const angDiff = (a, b) => { let d = (a - b) % TAU; if (d > Math.PI) d -= TAU; if
 
 export class Game {
   constructor() {
-    this.time = 0; this.state = 'title'; this.area = 'house'; this.coins = 0;
+    this.time = 0; this.state = 'title'; this.area = 'house'; this.coins = load('dungeon-hamsters-coins', 0);
     this.spawnT = 0; this.queue = []; this.banner = {text: '', t: 0}; this.endT = 0;
     this.players = []; this.enemies = []; this.projs = []; this.fx = []; this.drops = [];
     this.shakeReq = 0; this.paused = false;
@@ -31,6 +32,9 @@ export class Game {
     this.newWorldT = 0; this.wantNewWorld = false;
     this.progress = load('dungeon-hamsters-progress', {});   // each dungeon's rooms, doors, keys and chests
   }
+  // Coins and what's in everyone's bag, kept between visits.
+  saveStuff() { save('dungeon-hamsters-coins', this.coins); const b = load('dungeon-hamsters-bags', []); for (const p of this.players) b[p.slot] = p.bag; save('dungeon-hamsters-bags', b); }
+  busy(p) { return p.menu.open || p.shop.open; }   // in the wardrobe or the shop: not walking about
   allBossesBeaten() { return Object.keys(REGIONS).every(id => this.beaten.includes(id)); }
   // Remember what's been done in this dungeon (not the Shifting Cave, which is new every time).
   saveProgress() {
@@ -40,6 +44,7 @@ export class Game {
   // Start over in a new world (held from the pause screen). Outfits are kept; beaten bosses are not.
   newWorld() {
     save('dungeon-hamsters-world', Math.floor(Math.random() * 1e9) + 1); save('dungeon-hamsters-beaten', []); save('dungeon-hamsters-progress', {});
+    save('dungeon-hamsters-coins', 0); save('dungeon-hamsters-bags', []);
     this.wantNewWorld = true;   // the HUD reloads the page
   }
 
@@ -54,10 +59,11 @@ export class Game {
   joinPlayer(dev) {
     const P = this.players; if (P.length >= 4) return;
     const slot = P.length, look = lookFor(slot), C = CLASSES[look.cls], sp = this.spawnPoint(slot);
-    P.push({dev, slot, ...JSON.parse(JSON.stringify(look)), menu: newMenu(), actName: null, actT: 0,
+    const bags = load('dungeon-hamsters-bags', []);
+    P.push({dev, slot, ...JSON.parse(JSON.stringify(look)), menu: newMenu(), shop: newShop(), bag: (bags[slot] || []).filter(id => ITEMS[id]), buffs: {}, actName: null, actT: 0,
       x: sp[0], y: sp[1], r: 16, hp: C.hp, maxHp: C.hp, face: Math.PI / 2, atkT: 0, spT: 0, inv: 1, down: false, revive: 0,
       spin: 0, spinTick: 0, ram: 0, rdx: 0, rdy: 0, hitSet: null, walk: 0, moving: false,
-      prev: {atk: true, sp: true, swap: true}, atkEdge: false});
+      prev: {atk: true, sp: true, swap: true, item: true}, atkEdge: false});
     this.poof(sp[0], sp[1]);
     if (this.state === 'title') { this.state = 'town'; this.banner = {text: 'Welcome home!', t: 2.2}; }
   }
@@ -81,11 +87,11 @@ export class Game {
   }
   // The whole party goes together. Arriving heals everyone; going to the dungeon makes a new one.
   travel(to, entry) {
-    this.area = to; this.enemies = []; this.projs = []; this.drops = []; this.fx = []; this.queue = []; this.speech = null;
+    this.area = to; this.enemies = []; this.projs = []; this.drops = []; this.fx = []; this.queue = []; this.speech = null; this.saveStuff();
     for (const p of this.players) {
       const C = CLASSES[p.cls];
       Object.assign(p, {hp: C.hp, maxHp: C.hp, down: false, revive: 0, inv: 1, spin: 0, ram: 0, actName: null, prev: {atk: true, sp: true, swap: true}});
-      p.menu.open = false;
+      p.menu.open = false; p.shop.open = false; p.buffs = {};
     }
     if (to === 'dungeon') {   // entry: the region whose dungeon this is
       // a region's dungeon is the same every visit in this world; the Shifting Cave is new each time
@@ -180,8 +186,8 @@ export class Game {
   // Walking around a calm area: bump into things, open the wardrobe, go through doors.
   updateTown(dt) {
     const A = AREAS[this.area];
-    for (const p of this.players) if (!p.menu.open) this.updatePlayer(p, dt, false);
-    const P = this.players.filter(p => !p.menu.open);
+    for (const p of this.players) if (!this.busy(p)) this.updatePlayer(p, dt, false);
+    const P = this.players.filter(p => !this.busy(p));
     for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) {
       const a = P[i], b = P[j], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || .01, m = a.r + b.r;
       if (d < m) { const o = (m - d) / 2; a.x -= dx / d * o; a.y -= dy / d * o; b.x += dx / d * o; b.y += dy / d * o; }
@@ -190,6 +196,7 @@ export class Game {
       collide(p, A);
       p.near = A.interact.find(i => Math.hypot(i.x - p.x, i.y - p.y) < i.r) || null;
       if (p.near && p.atkEdge && p.near.kind === 'wardrobe') { p.menu = {...newMenu(), open: true}; p.actName = null; }
+      if (p.near && p.atkEdge && p.near.kind === 'shop') { p.shop = {...newShop(), open: true}; p.actName = null; }
       if (p.near && p.atkEdge && p.near.kind === 'talk') {   // talking: each press, their next line
         const n = p.near.npc, again = this.speech && this.speech.npc === n;
         this.speech = {npc: n, i: again ? (this.speech.i + 1) % n.lines.length : 0, t: 6, by: p};
@@ -221,9 +228,11 @@ export class Game {
   bodyY(e) { return e.y - etype(e.type).h * .45 - e.lift; }
 
   // ---------- combat ----------
-  shoot(x, y, a, spd, dmg, team, kind, life) { this.projs.push({x, y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, dmg, team, kind, life: life || 1, r: kind === 'orb' ? 8 : 4}); }
+  shoot(x, y, a, spd, dmg, team, kind, life) { this.projs.push({x, y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, dmg, team, kind, life: life || 1, r: kind === 'orb' ? 8 : 4, by: team === 'p' ? this.attacker : null}); }
   damageEnemy(e, dmg, sx, sy, kb) {
     if (e.dead || e.spawn > 0) return;
+    const by = this.attacker;
+    if (by && by.buffs['strength-potion']) dmg *= 2;
     e.hp -= dmg; e.flash = .12;
     const T = etype(e.type), dx = e.x - sx, dy = e.y - sy, d = Math.hypot(dx, dy) || 1;
     e.kx += dx / d * kb / T.mass; e.ky += dy / d * kb / T.mass;
@@ -235,6 +244,7 @@ export class Game {
       const n = T.coins + Math.floor(Math.random() * 2);
       for (let i = 0; i < n; i++) this.drops.push({x: e.x, y: e.y, vx: rnd(-90, 90), vy: rnd(-90, 90), t: 0});
       if (T.boss) this.shake(8);
+      if (by && by.buffs['red-moon-fruit'] && by.hp < by.maxHp) { by.hp++; this.floatText(by.x, by.y - 70, '+1', '#ff8a9a'); this.sparks(by.x, by.y - 30, 8, '#ff5a6e'); }
     }
   }
   hitCircle(x, y, R, dmg, kb) { for (const e of this.enemies) if (Math.hypot(e.x - x, e.y - y) < R + e.r) this.damageEnemy(e, dmg, x, y, kb); this.smashAt(x, y, R); }
@@ -260,7 +270,7 @@ export class Game {
       if (d < R + e.r && (d < p.r + e.r + 4 || angDiff(Math.atan2(dy, dx), p.face) < arc / 2)) this.damageEnemy(e, dmg, p.x, p.y, kb); }
   }
   hurtPlayer(p, dmg) {
-    if (p.inv > 0 || p.down || this.state !== 'play') return;
+    if (p.inv > 0 || p.down || this.state !== 'play' || p.buffs['balloon-fruit']) return;
     p.hp -= dmg; p.inv = 1; p.actName = 'hurt'; p.actT = 0; this.shake(3);
     this.floatText(p.x, p.y - 60, '-' + dmg, '#ff6b6b'); this.sparks(p.x, p.y - 20, 6, '#ff9b9b');
     if (p.hp <= 0) {
@@ -289,11 +299,15 @@ export class Game {
   updatePlayer(p, dt, combat = true) {
     const inp = read(p.dev) || {mx: 0, my: 0, atk: false, sp: false, swap: false}, C = CLASSES[p.cls];
     p.atkEdge = inp.atk && !p.prev.atk;
-    const spEdge = inp.sp && !p.prev.sp, swEdge = inp.swap && !p.prev.swap;
-    p.prev = {atk: inp.atk, sp: inp.sp, swap: inp.swap};
+    const spEdge = inp.sp && !p.prev.sp, swEdge = inp.swap && !p.prev.swap, itemEdge = inp.item && !p.prev.item;
+    p.prev = {atk: inp.atk, sp: inp.sp, swap: inp.swap, item: inp.item};
     p.atkT -= dt; p.spT -= dt; p.inv -= dt;
+    for (const k of Object.keys(p.buffs)) { p.buffs[k] -= dt; if (p.buffs[k] <= 0) delete p.buffs[k]; }
+    if (p.buffs['magic-fruit']) p.spT = Math.min(p.spT, 0);   // the Magic Fruit: special always ready
+    if (itemEdge && !p.down) this.useItem(p, combat);
     if (p.actName) { p.actT += dt; if (p.actT > (p.actName === 'attack' ? .3 : .45)) p.actName = null; }
     if (p.down) return;
+    this.attacker = p;   // whose hits these are (strength, the Red Moon Fruit)
     if (swEdge) this.swapClass(p);
     let mx = inp.mx, my = inp.my; const m = Math.hypot(mx, my); if (m > 1) { mx /= m; my /= m; }
     p.moving = m > .1; if (p.moving) { p.face = Math.atan2(my, mx); p.walk += dt * 12; }
@@ -306,10 +320,34 @@ export class Game {
       p.ram -= dt; p.x += p.rdx * 560 * dt; p.y += p.rdy * 560 * dt; p.walk += dt * 30;
       for (const e of this.enemies) if (!p.hitSet.has(e) && Math.hypot(e.x - p.x, e.y - p.y) < p.r + e.r + 6) { p.hitSet.add(e); this.damageEnemy(e, 5, p.x, p.y, 520); this.shake(3); }
       this.smashAt(p.x, p.y, p.r + 10);
-    } else { const sp = C.speed * (p.spin > 0 ? .6 : 1); p.x += mx * sp * dt; p.y += my * sp * dt; }
+    } else { const sp = C.speed * (p.spin > 0 ? .6 : 1) * (p.buffs['balloon-fruit'] ? 1.25 : 1); p.x += mx * sp * dt; p.y += my * sp * dt; }
     if (p.spin > 0) { p.spin -= dt; p.spinTick -= dt; if (p.spinTick <= 0) { p.spinTick = .14; this.hitCircle(p.x, p.y, 74, 1, 240); } }
     if (inp.atk && p.atkT <= 0 && p.ram <= 0 && p.spin <= 0) { p.atkT = C.atkCd; this.attack(p); }
     if (spEdge && p.spT <= 0 && p.ram <= 0) { p.spT = C.spCd; this.special(p); }
+    this.attacker = null;
+  }
+  // Use the first thing in a player's bag (src/shop.js). Some only make sense in a dungeon.
+  useItem(p, combat) {
+    const id = p.bag[0]; if (!id) return;
+    const say = (text, col) => combat ? this.floatText(p.x, p.y - 80, text, col || '#ffd23f') : (this.banner = {text, t: 1.4});
+    const done = (text, col) => { p.bag.shift(); this.saveStuff(); say(text, col); };
+    if (id === 'health-potion') {
+      if (p.hp >= p.maxHp) { say('Already healthy!', '#ffffff'); return; }
+      p.hp = p.maxHp; this.sparks(p.x, p.y - 30, 16, '#ff8a9a'); done('Healed!', '#ff8a9a'); return;
+    }
+    if (!combat) { say('Save that for a dungeon!'); return; }
+    if (BUFFS[id]) { p.buffs[id] = BUFFS[id]; this.sparks(p.x, p.y - 30, 18, {'strength-potion': '#ff9f2e', 'red-moon-fruit': '#ff5a6e', 'balloon-fruit': '#ff9ad5', 'magic-fruit': '#c08cff'}[id]); done(ITEMS[id].name + '!'); return; }
+    if (id === 'sun-fruit') {   // a ring of sun-fire
+      this.addFx({t: 'ring', x: p.x, y: p.y - 10, R: 230, life: .55, max: .55, hit: new Set()}); this.shake(6); done('Sun burst!', '#ffd23f'); return;
+    }
+    if (id === 'cold-fruit') {  // freeze the room
+      for (const e of this.enemies) { e.frozen = etype(e.type).boss ? 2.5 : 5; this.sparks(e.x, this.bodyY(e), 6, '#bfe6ff'); }
+      done('Brrr! Frozen!', '#bfe6ff'); return;
+    }
+    if (id === 'poison-potion') {   // a poison cloud ahead of you
+      const x = clamp(p.x + Math.cos(p.face) * 140, FL + 40, FR - 40), y = clamp(p.y + Math.sin(p.face) * 140, FT + 30, FB - 10);
+      this.addFx({t: 'cloud', x, y, R: 85, life: 4.5, max: 4.5, tick: 0, by: p}); done('Poison!', '#9be07a'); return;
+    }
   }
   nearestPlayer(e) { let best = null, bd = 1e9; for (const p of this.players) { if (p.down) continue; const d = Math.hypot(p.x - e.x, p.y - e.y); if (d < bd) { bd = d; best = p; } } return best; }
   updateEnemy(e, dt) {
@@ -317,6 +355,7 @@ export class Game {
     e.flash -= dt; e.atkCd -= dt; e.t += dt;
     e.x += e.kx * dt; e.y += e.ky * dt; const f = Math.exp(-9 * dt); e.kx *= f; e.ky *= f;
     if (e.spawn > 0) { e.spawn -= dt; return; }
+    if (e.frozen > 0) { e.frozen -= dt; e.windup = 0; e.dashT = 0; return; }   // the Cold Fruit
     const tg = this.nearestPlayer(e);
     if (!tg) return;
     const dx = tg.x - e.x, dy = tg.y - e.y, d = Math.hypot(dx, dy) || 1;
@@ -470,6 +509,8 @@ export class Game {
     // the wardrobe: players dressing up don't move; closing it saves their look
     const closed = stepWardrobe(this.players.filter(p => p.menu.open), dt);
     if (closed.length) { saveLooks(this.players); for (const p of closed) { p.prev = {atk: true, sp: true, swap: true}; if (this.state === 'town') p.hp = p.maxHp = CLASSES[p.cls].hp; } }
+    const left = stepShop(this, this.players.filter(p => p.shop.open), dt);
+    for (const p of left) p.prev = {atk: true, sp: true, swap: true, item: true};
     if (this.state === 'town') { this.updateTown(dt); return; }
 
     for (const p of this.players) this.updatePlayer(p, dt);
@@ -497,14 +538,15 @@ export class Game {
         q.life = 0; this.sparks(q.x, q.y, 4, '#dddddd'); continue; }
       if (q.team === 'p') {
         for (const e of this.enemies) { if (e.dead || e.spawn > 0) continue;
-          if (Math.hypot(e.x - q.x, this.bodyY(e) - q.y) < e.r + q.r + 6) { this.damageEnemy(e, q.dmg, q.x - q.vx * .05, q.y - q.vy * .05, q.kind === 'orb' ? 200 : 130); q.life = 0; if (q.kind === 'orb') this.sparks(q.x, q.y, 8, '#c99bff'); break; } }
+          if ((this.attacker = q.by || null, true) && Math.hypot(e.x - q.x, this.bodyY(e) - q.y) < e.r + q.r + 6) { this.damageEnemy(e, q.dmg, q.x - q.vx * .05, q.y - q.vy * .05, q.kind === 'orb' ? 200 : 130); q.life = 0; if (q.kind === 'orb') this.sparks(q.x, q.y, 8, '#c99bff'); break; } }
       } else for (const p of this.players) { if (!p.down && Math.hypot(p.x - q.x, p.y - 20 - q.y) < p.r + q.r) { this.hurtPlayer(p, q.dmg); q.life = 0; break; } }
     }
-    this.projs = this.projs.filter(q => q.life > 0);
+    this.projs = this.projs.filter(q => q.life > 0); this.attacker = null;
     for (const f of this.fx) {
       f.life -= dt;
       if (f.t === 'spark') { f.x += f.vx * dt; f.y += f.vy * dt; f.vx *= .9; f.vy *= .9; }
       if (f.t === 'text') f.y -= 40 * dt;
+      if (f.t === 'cloud') { f.tick -= dt; if (f.tick <= 0) { f.tick = .45; this.attacker = f.by; for (const e of this.enemies) if (Math.hypot(e.x - f.x, e.y - f.y) < f.R + e.r) this.damageEnemy(e, 1, f.x, f.y, 0); this.attacker = null; } }
       if (f.t === 'ring') { const r = f.R * (1 - f.life / f.max); for (const e of this.enemies) if (!f.hit.has(e) && Math.hypot(e.x - f.x, e.y - f.y) < r + e.r) { f.hit.add(e); this.damageEnemy(e, 5, f.x, f.y, 420); } this.smashAt(f.x, f.y, r); }
     }
     this.fx = this.fx.filter(f => f.life > 0);

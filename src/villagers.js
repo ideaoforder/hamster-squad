@@ -1,6 +1,6 @@
 // The locals: who lives where, and what they say. Their pictures are assets/villagers/<who>-<facing>.png,
 // cut from ChatGPT turnarounds by tools/cut_turnaround.py. Walk up and press attack to talk; press again
-// for their next line. Names and lines are placeholders: rewrite them freely.
+// for their next line. at: 'shop' puts someone behind the shop's counter instead of by a path. Names and lines are placeholders: rewrite them freely.
 
 export const VILLAGERS = [
   {who: 'mouse', name: 'Pip', area: 'meadow', lines: [
@@ -29,9 +29,8 @@ export const VILLAGERS = [
     'Its tail shoots spikes in a fan. Get close, or get far!']},
 
   // the meadow
-  {who: 'raccoon-chef', name: 'Chef Remy', area: 'meadow', lines: [
-    'Soup is almost ready! It needs one more mushroom.',
-    'A good adventurer never fights on an empty tummy.']},
+  {who: 'raccoon-chef', name: 'Chef Remy', area: 'meadow', at: 'shop', lines: [   // runs the shop (src/shop.js)
+    'Fresh fruit! Strange potions! Step right up!']},
   {who: 'squirrel-chef', name: 'Nutmeg', area: 'meadow', lines: [
     'I bake acorn muffins every morning. Smell that?',
     'Remy says his soup is better. It is NOT.']},

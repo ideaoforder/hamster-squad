@@ -88,7 +88,7 @@ export class Room extends Phaser.Scene {
       v.img.setPosition(e.x + wob, e.y - e.lift - hop).setDepth(e.y)
         .setScale(s * (2 - sq) * flap, s * sq * (2 - flap))
         .setAlpha(e.spawn > 0 ? Math.max(0, 1 - e.spawn / .5) : T.ai === 'drift' ? .75 : 1);
-      if (e.flash > 0) v.img.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL); else v.img.setTint(0xffffff).setTintMode(Phaser.TintModes.MULTIPLY);
+      if (e.flash > 0) v.img.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL); else v.img.setTint(e.frozen > 0 ? 0x6fb8ff : 0xffffff).setTintMode(Phaser.TintModes.MULTIPLY);
     }
     // projectiles and coins
     for (const q of g.projs) {
@@ -122,6 +122,16 @@ export class Room extends Phaser.Scene {
       else if (e.tele === 'fan') for (let i = -2; i <= 2; i++) dashed(g.bodyY(e), a + i * .24, e.teleLen);
       else if (e.tele === 'spot') zone(e.tx, e.ty, e.teleR);
       else zone(e.x + e.aimX * e.teleOff, e.y + e.aimY * e.teleOff, e.teleR);
+    }
+    for (const f of g.fx) if (f.t === 'cloud') {   // poison clouds
+      const a = Math.min(1, f.life / .6, (f.max - f.life) / .3);
+      for (let k = 0; k < 7; k++) { const an = k * TAU / 7 + g.time * .6, rr = f.R * .55; u.fillStyle(k % 2 ? 0x7ed957 : 0x5fb83e, .28 * a); u.fillCircle(f.x + Math.cos(an) * rr, f.y + Math.sin(an) * rr * .55, f.R * .5); }
+      u.fillStyle(0x9be07a, .3 * a); u.fillEllipse(f.x, f.y, f.R * 1.6, f.R * .9);
+    }
+    for (const p of g.players) if (!p.down && p.buffs) {   // timed items: a coloured ring underfoot
+      const ids = Object.keys(p.buffs); if (!ids.length) continue;
+      const col = {'strength-potion': 0xff9f2e, 'red-moon-fruit': 0xff5a6e, 'balloon-fruit': 0xff9ad5, 'magic-fruit': 0xc08cff}[ids[0]];
+      u.lineStyle(3, col, .5 + Math.sin(g.time * 8) * .25); u.strokeEllipse(p.x, p.y - 2, 46, 18);
     }
     for (const p of g.players) if (p.down) {
       u.lineStyle(4, 0xffffff, .25); u.strokeCircle(p.x, p.y - 16, 30);

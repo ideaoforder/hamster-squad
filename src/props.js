@@ -38,7 +38,14 @@ export const PROPS = {
   'entrance-town': [440, 300, 220, 270, paintCrypt],
   'entrance-sands': [440, 300, 220, 270, paintSandGate],
   'entrance-mystery': [440, 300, 220, 270, paintShiftingCave],
-  'entrance-final': [440, 320, 220, 290, paintFinalGate],   // look: {beaten: [region ids]} lights its seals
+  'entrance-final': [440, 320, 220, 290, paintFinalGate],
+  // the shop's goods (from the drawing in art/sketches/items.jpg)
+  'red-moon-fruit': [48, 56, 24, 50, c => paintFruit(c, 'moon')], 'sun-fruit': [48, 56, 24, 50, c => paintFruit(c, 'sun')],
+  'cold-fruit': [48, 56, 24, 50, c => paintFruit(c, 'cold')], 'balloon-fruit': [48, 56, 24, 50, c => paintFruit(c, 'balloon')],
+  'magic-fruit': [48, 56, 24, 50, c => paintFruit(c, 'magic')],
+  'health-potion': [48, 56, 24, 50, c => paintPotion(c, '#ff4d5e')], 'poison-potion': [48, 56, 24, 50, c => paintPotion(c, '#7ed957')],
+  'strength-potion': [48, 56, 24, 50, c => paintPotion(c, '#ff9f2e')],
+  'shop-stall': [320, 250, 160, 226, paintStall],   // look: {beaten: [region ids]} lights its seals
 };
 export const breakable = name => !!(PROPS[name] && PROPS[name][5]);
 
@@ -237,4 +244,64 @@ function paintFinalGate(ctx, look) {   // the Last Dungeon: a great dark gate wi
   });
   ctx.font = 'bold 14px system-ui, sans-serif'; const label = 'THE LAST DUNGEON', sw = ctx.measureText(label).width + 24;
   shape(ctx, rr(ctx, -sw / 2, -284, sw, 26, 5), '#3a3346', 3); ctx.fillStyle = '#e2c8ff'; ctx.textAlign = 'center'; ctx.fillText(label, 0, -266);
+}
+
+// ---------- the shop and its goods ----------
+const stem = (ctx, x, y) => { ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + 2, y - 12, x + 9, y - 14); ctx.quadraticCurveTo(x + 14, y - 14, x + 13, y - 9);
+  ctx.strokeStyle = OUT; ctx.lineWidth = 5; ctx.stroke(); ctx.strokeStyle = '#6b4a2a'; ctx.lineWidth = 2.5; ctx.stroke(); };
+function paintFruit(ctx, kind) {
+  shadow(ctx, 14, 4);
+  if (kind === 'moon') {          // a round red moon, craters and all
+    shape(ctx, el(ctx, 0, -18, 16, 16), '#d23b3b'); fillOnly(ctx, el(ctx, -5, -24, 4, 5), '#ff8a7a');
+    for (const [x, y, r] of [[-6, -14, 4], [6, -22, 3.5], [5, -10, 2.5]]) shape(ctx, el(ctx, x, y, r, r * .8), '#a82a2a', 1.5);
+    stem(ctx, 0, -33);
+  } else if (kind === 'sun') {    // petals like sun rays, a sleepy sun face
+    for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3; shape(ctx, el(ctx, Math.cos(a) * 11, -18 + Math.sin(a) * 11, 8, 8), '#ffb020', 2); }
+    shape(ctx, el(ctx, 0, -18, 11, 11), '#ffd23f', 2.5);
+    line(ctx, [-6, -20, -2, -20], OUT, 2); line(ctx, [2, -20, 6, -20], OUT, 2); ctx.beginPath(); ctx.arc(0, -16, 4, .2, Math.PI - .2); ctx.strokeStyle = OUT; ctx.lineWidth = 2; ctx.stroke();
+    stem(ctx, 0, -35);
+  } else if (kind === 'cold') {   // a lumpy icy fruit with a snowflake
+    shape(ctx, () => { ctx.moveTo(-14, -6); ctx.quadraticCurveTo(-20, -24, -8, -32); ctx.quadraticCurveTo(4, -38, 12, -28); ctx.quadraticCurveTo(20, -14, 12, -4); ctx.quadraticCurveTo(0, 2, -14, -6); ctx.closePath(); }, '#9fd8ff');
+    for (let k = 0; k < 3; k++) { const a = k * Math.PI / 3; line(ctx, [Math.cos(a) * -8, -18 + Math.sin(a) * -8, Math.cos(a) * 8, -18 + Math.sin(a) * 8], '#ffffff', 2.5); }
+    fillOnly(ctx, el(ctx, -6, -26, 3, 4), '#e6f6ff'); stem(ctx, 2, -36);
+  } else if (kind === 'balloon') { // round and shiny, tied off at the bottom like a balloon
+    shape(ctx, el(ctx, 0, -22, 15, 16), '#ff7ac8'); fillOnly(ctx, el(ctx, -6, -28, 4, 6), '#ffc2e6');
+    shape(ctx, () => { ctx.moveTo(-4, -6); ctx.lineTo(4, -6); ctx.lineTo(6, 0); ctx.lineTo(-6, 0); ctx.closePath(); }, '#e0559f', 2);
+    fillOnly(ctx, el(ctx, 0, -3, 1.8, 1.8), OUT); stem(ctx, 0, -38);
+  } else {                         // magic: a dark pear with swirling spots and sparkles
+    shape(ctx, () => { ctx.moveTo(0, -36); ctx.quadraticCurveTo(-8, -34, -9, -24); ctx.quadraticCurveTo(-18, -16, -14, -6); ctx.quadraticCurveTo(-8, 0, 0, 0); ctx.quadraticCurveTo(8, 0, 14, -6); ctx.quadraticCurveTo(18, -16, 9, -24); ctx.quadraticCurveTo(8, -34, 0, -36); ctx.closePath(); }, '#4a2a7a');
+    for (const [x, y] of [[-6, -12], [5, -16], [-1, -24], [7, -7]]) shape(ctx, el(ctx, x, y, 3, 3), '#b06bff', 1.5);
+    for (const [x, y] of [[-14, -32], [14, -28]]) { line(ctx, [x - 4, y, x + 4, y], '#ffe066', 2); line(ctx, [x, y - 4, x, y + 4], '#ffe066', 2); }
+    stem(ctx, 0, -36);
+  }
+}
+function paintPotion(ctx, liquid) {   // a round flask with a long neck and a cork
+  shadow(ctx, 14, 4);
+  shape(ctx, () => { ctx.moveTo(-4, -40); ctx.lineTo(-4, -26); ctx.arc(0, -14, 14, -Math.PI / 2 - .3, Math.PI * 1.5 + .3); ctx.lineTo(4, -40); ctx.closePath(); }, '#e9f4f7');
+  ctx.save(); ctx.beginPath(); ctx.arc(0, -14, 12.5, 0, Math.PI * 2); ctx.clip();
+  fillOnly(ctx, () => { ctx.moveTo(-14, -16); for (let x = -14; x <= 14; x += 7) ctx.lineTo(x, -16 + (x / 7 % 2 ? -3 : 0)); ctx.lineTo(14, 0); ctx.lineTo(-14, 0); ctx.closePath(); }, liquid);
+  ctx.restore(); fillOnly(ctx, el(ctx, -5, -20, 2.5, 4), 'rgba(255,255,255,.8)');
+  shape(ctx, rr(ctx, -6, -46, 12, 8, 2), '#a8703f', 2);
+}
+function paintStall(ctx) {           // Remy's stand: a counter of goods under a striped awning
+  shadow(ctx, 150, 22);
+  for (const x of [-136, 130]) shape(ctx, rr(ctx, x - 3, -196, 9, 196, 2), '#8a5a32', 2.5);
+  // the counter
+  shape(ctx, rr(ctx, -140, -70, 280, 70, 5), '#b98345', 3);
+  for (let x = -130; x < 135; x += 32) line(ctx, [x, -62, x, -6], '#8a5a32', 2);
+  shape(ctx, rr(ctx, -148, -82, 296, 16, 4), '#a8703f', 3);
+  // goods on the counter
+  ctx.save(); ctx.translate(-108, -80); paintFruit(ctx, 'moon'); ctx.restore();
+  ctx.save(); ctx.translate(-66, -80); paintFruit(ctx, 'sun'); ctx.restore();
+  ctx.save(); ctx.translate(66, -80); paintPotion(ctx, '#ff4d5e'); ctx.restore();
+  ctx.save(); ctx.translate(100, -80); paintPotion(ctx, '#7ed957'); ctx.restore();
+  // the awning, red and cream stripes with a scalloped edge
+  ctx.save(); ctx.beginPath(); ctx.moveTo(-160, -170); ctx.lineTo(-140, -220); ctx.lineTo(140, -220); ctx.lineTo(160, -170); ctx.closePath(); ctx.clip();
+  for (let k = 0; k < 10; k++) { ctx.fillStyle = k % 2 ? '#fbe9c6' : '#d23b3b'; ctx.fillRect(-160 + k * 32, -222, 32, 56); }
+  ctx.restore();
+  ctx.beginPath(); ctx.moveTo(-160, -170); ctx.lineTo(-140, -220); ctx.lineTo(140, -220); ctx.lineTo(160, -170); ctx.closePath(); ctx.strokeStyle = OUT; ctx.lineWidth = 3; ctx.stroke();
+  for (let k = 0; k < 10; k++) shape(ctx, () => { ctx.moveTo(-160 + k * 32, -170); ctx.arc(-144 + k * 32, -170, 16, Math.PI, 0, true); ctx.closePath(); }, k % 2 ? '#fbe9c6' : '#d23b3b', 2.5);
+  // the sign
+  ctx.font = 'bold 18px system-ui, sans-serif'; shape(ctx, rr(ctx, -54, -248, 108, 30, 6), '#8a5230', 3);
+  ctx.fillStyle = '#fbe9c6'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('SHOP', 0, -233);
 }
