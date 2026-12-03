@@ -32,6 +32,7 @@ export const PROPS = {
   'entrance-town': [440, 300, 220, 270, paintCrypt],
   'entrance-sands': [440, 300, 220, 270, paintSandGate],
   'entrance-mystery': [440, 300, 220, 270, paintShiftingCave],
+  'entrance-final': [440, 320, 220, 290, paintFinalGate],   // look: {beaten: [region ids]} lights its seals
 };
 export const breakable = name => !!(PROPS[name] && PROPS[name][5]);
 
@@ -196,4 +197,27 @@ function paintShiftingCave(ctx) { // the Shifting Cave: a rocky mound with a swi
   ctx.restore();
   for (const [x, y] of [[-30, -120], [40, -110], [0, -150]]) { fillOnly(ctx, el(ctx, x, y, 3, 3), '#e2c8ff'); }
   plaque(ctx, 'SHIFTING CAVE', -214, '#5f5b68');
+}
+function paintFinalGate(ctx, look) {   // the Last Dungeon: a great dark gate with four seals, one per boss
+  const beaten = (look && look.beaten) || [];
+  shadow(ctx, 200, 30);
+  shape(ctx, () => { ctx.moveTo(-190, 6); ctx.lineTo(-190, -150); ctx.lineTo(-150, -150); ctx.lineTo(-150, -200); ctx.lineTo(-110, -200); ctx.lineTo(-110, -160); ctx.lineTo(-40, -200); ctx.lineTo(0, -250); ctx.lineTo(40, -200); ctx.lineTo(110, -160); ctx.lineTo(110, -200); ctx.lineTo(150, -200); ctx.lineTo(150, -150); ctx.lineTo(190, -150); ctx.lineTo(190, 6); ctx.closePath(); }, '#4b4259', 3.5);
+  for (let y = -140; y < 0; y += 22) for (let x = -190 + (y % 44 ? 0 : 20); x < 190; x += 40) line(ctx, [x, y, x + 36, y], '#3a3346', 2);
+  shape(ctx, () => { ctx.moveTo(-80, 4); ctx.lineTo(-80, -60); ctx.quadraticCurveTo(-76, -130, 0, -160); ctx.quadraticCurveTo(76, -130, 80, -60); ctx.lineTo(80, 4); ctx.closePath(); }, '#5d536e', 3);
+  const open = beaten.length >= 4, g = ctx.createLinearGradient(0, -140, 0, 4);
+  g.addColorStop(0, open ? '#3a1d5c' : '#07050a'); g.addColorStop(1, open ? '#8a4bdc' : '#1a1422');
+  shape(ctx, () => { ctx.moveTo(-58, 4); ctx.lineTo(-58, -56); ctx.quadraticCurveTo(-54, -112, 0, -138); ctx.quadraticCurveTo(54, -112, 58, -56); ctx.lineTo(58, 4); ctx.closePath(); }, g, 3);
+  if (!open) {   // chains across the way in
+    for (const [a, b] of [[[-58, -100], [58, -20]], [[58, -100], [-58, -20]]]) { line(ctx, [a[0], a[1], b[0], b[1]], OUT, 9); line(ctx, [a[0], a[1], b[0], b[1]], '#8a8d99', 5); }
+    shape(ctx, rr(ctx, -14, -70, 28, 24, 4), '#8a8d99', 3); fillOnly(ctx, el(ctx, 0, -60, 3.5, 3.5), OUT);
+  }
+  const seals = [['frost', '#8fd3ff'], ['ruins', '#7ed957'], ['town', '#ff5a6e'], ['sands', '#ffd23f']];
+  seals.forEach(([id, col], k) => {   // a seal for each boss: dark until it's beaten
+    const x = [-150, -110, 110, 150][k], y = [-110, -60, -60, -110][k], lit = beaten.includes(id);
+    shape(ctx, el(ctx, x, y, 15, 15), '#2e2838', 3);
+    shape(ctx, el(ctx, x, y, 10, 10), lit ? col : '#4a4258', 2.5);
+    if (lit) fillOnly(ctx, el(ctx, x - 3, y - 3, 3, 3), 'rgba(255,255,255,.8)');
+  });
+  ctx.font = 'bold 14px system-ui, sans-serif'; const label = 'THE LAST DUNGEON', sw = ctx.measureText(label).width + 24;
+  shape(ctx, rr(ctx, -sw / 2, -284, sw, 26, 5), '#3a3346', 3); ctx.fillStyle = '#e2c8ff'; ctx.textAlign = 'center'; ctx.fillText(label, 0, -266);
 }

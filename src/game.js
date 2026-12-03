@@ -6,7 +6,7 @@
 // Nothing here draws. Scenes read this state and turn it into sprites (src/scenes/room.js, hud.js).
 import {FL, FR, FT, FB, CLASSES, ORDER} from './config.js';
 import {REGIONS} from './regions.js';
-import {makeDungeon, roomSolids, etype, DIRS, OPP, LANE, TS} from './dungeon.js';
+import {makeDungeon, roomSolids, etype, DIRS, OPP, LANE, TS, dungeonProgress, applyProgress} from './dungeon.js';
 import {read, deviceIds, wantsJoin, touch, pausePressed} from './input.js';
 import {stepWardrobe, newMenu, lookFor, saveLooks} from './wardrobe.js';
 import {AREAS, buildWorld} from './areas.js';
@@ -29,10 +29,17 @@ export class Game {
     this.world = load('dungeon-hamsters-world', 0) || Math.floor(Math.random() * 1e9) + 1;
     save('dungeon-hamsters-world', this.world); buildWorld(this.world);
     this.newWorldT = 0; this.wantNewWorld = false;
+    this.progress = load('dungeon-hamsters-progress', {});   // each dungeon's rooms, doors, keys and chests
+  }
+  allBossesBeaten() { return Object.keys(REGIONS).every(id => this.beaten.includes(id)); }
+  // Remember what's been done in this dungeon (not the Shifting Cave, which is new every time).
+  saveProgress() {
+    const D = this.dungeon; if (!D || D.region === 'mystery') return;
+    this.progress[D.region] = dungeonProgress(D); save('dungeon-hamsters-progress', this.progress);
   }
   // Start over in a new world (held from the pause screen). Outfits are kept; beaten bosses are not.
   newWorld() {
-    save('dungeon-hamsters-world', Math.floor(Math.random() * 1e9) + 1); save('dungeon-hamsters-beaten', []);
+    save('dungeon-hamsters-world', Math.floor(Math.random() * 1e9) + 1); save('dungeon-hamsters-beaten', []); save('dungeon-hamsters-progress', {});
     this.wantNewWorld = true;   // the HUD reloads the page
   }
 
@@ -82,10 +89,11 @@ export class Game {
     }
     if (to === 'dungeon') {   // entry: the region whose dungeon this is
       // a region's dungeon is the same every visit in this world; the Shifting Cave is new each time
-      const seed = entry === 'mystery' ? Math.floor(Math.random() * 1e9) : this.world + 7919 * (Object.keys(REGIONS).indexOf(entry) + 1);
+      const seed = entry === 'mystery' ? Math.floor(Math.random() * 1e9) : this.world + 7919 * (entry === 'final' ? 9 : Object.keys(REGIONS).indexOf(entry) + 1);
       this.dungeon = makeDungeon(seed, entry); this.state = 'play'; this.portal = null;
+      if (entry !== 'mystery') applyProgress(this.dungeon, this.progress[entry]);   // pick up where you left off
       this.enterRoom(this.dungeon.rooms.get(this.dungeon.start), 'down');
-      this.banner = {text: entry === 'mystery' ? 'The Shifting Cave' : this.dungeon.look.name + ' Dungeon', t: 1.8};
+      this.banner = {text: entry === 'mystery' ? 'The Shifting Cave' : entry === 'final' ? 'The Last Dungeon' : this.dungeon.look.name + ' Dungeon', t: 1.8};
     } else {
       this.state = 'town'; this.dungeon = this.room = null;
       const name = to !== 'house' && AREAS[to].name; this.banner = {text: name || '', t: name ? 1.8 : 0};
@@ -97,10 +105,11 @@ export class Game {
   // Step into a room; the party appears just inside the door on `side`.
   enterRoom(room, side) {
     for (const c of this.drops) if (!c.heart) this.coins++;   // coins left on the floor come along
-    this.room = room; room.visited = true; this.roomSeq++;
+    this.room = room; this.roomSeq++;
     this.enemies = []; this.projs = []; this.drops = []; this.fx = []; this.queue = [];
     this.solids = roomSolids(room);
     this.portal = room.kind === 'boss' && room.cleared ? {x: 480, y: 300} : null;   // the way home, once the boss is beaten
+    if (!room.visited) { room.visited = true; this.saveProgress(); }
     const mid = {up: [480, FT + 40], down: [480, FB - 30], left: [FL + 40, 300], right: [FR - 40, 300]}[side];
     for (const p of this.players) {
       const a = p.slot % 2 ? 1 : -1, b = p.slot >> 1;
@@ -112,7 +121,7 @@ export class Game {
       const list = [...room.enemies], pool = room.pool;
       for (let k = 1; k < this.players.length; k++) list.push(pool[Math.floor(Math.random() * pool.length)]);   // more hamsters, more monsters
       this.queue = list.map(t => ({type: t, t: .25})); this.spawnT = .6;
-      if (room.kind === 'boss') this.banner = {text: etype(room.enemies[0]).name + '!', t: 2};
+      if (room.kind === 'boss') this.banner = {text: room.oneAtATime ? 'All four bosses!' : etype(room.enemies[0]).name + '!', t: 2};
     }
   }
   // Somewhere on the floor for a monster to pop in: not on a prop, not on top of a hamster.
@@ -127,18 +136,20 @@ export class Game {
     return [480, 230];
   }
   roomCleared() {
-    const r = this.room; r.cleared = true;
+    const r = this.room; r.cleared = true; this.saveProgress();
     this.banner = {text: r.kind === 'boss' ? 'You beat the dungeon!' : 'Room cleared!', t: r.kind === 'boss' ? 3 : 1.2};
     if (r.chest) { r.chestShown = true; this.solids = roomSolids(r); this.poof(r.chest.x, r.chest.y); this.sparks(r.chest.x, r.chest.y - 20, 16, '#ffe066'); }
     if (r.item) { r.item.shown = true; this.poof(r.item.x, r.item.y); this.sparks(r.item.x, r.item.y - 20, 16, '#ffe066'); this.banner = {text: 'A key appeared!', t: 1.4}; }
+    if (r.kind === 'boss' && this.dungeon.region === 'final') this.banner = {text: 'You saved the world!', t: 5};
     if (r.kind === 'boss') {
       this.portal = {x: 480, y: 300};
+      if (this.dungeon.region === 'final' && !this.beaten.includes('final')) { this.beaten.push('final'); save('dungeon-hamsters-beaten', this.beaten); }
       if (REGIONS[this.dungeon.region] && !this.beaten.includes(this.dungeon.region)) { this.beaten.push(this.dungeon.region); save('dungeon-hamsters-beaten', this.beaten); }
       this.sparks(480, 280, 30, '#ffe066'); this.shake(5);
     }
   }
   openChest(r) {
-    r.chest.open = true;
+    r.chest.open = true; this.saveProgress();
     if (r.chest.gives === 'bigkey') {   // the Big Key, for the boss door
       this.dungeon.bigKey = true; this.banner = {text: 'You got the Big Key!', t: 2.2};
       this.sparks(r.chest.x, r.chest.y - 30, 30, '#ff6b6b'); this.floatText(r.chest.x, r.chest.y - 70, 'Opens the boss door', '#ffd23f'); return;
@@ -151,10 +162,12 @@ export class Game {
   // Open a locked door, from both sides.
   unlock(room, d, text) {
     const D = this.dungeon, n = D.rooms.get(D.key(room.gx + DIRS[d][0], room.gy + DIRS[d][1]));
-    room.doors[d] = true; if (n) n.doors[OPP[d]] = true;
+    room.doors[d] = true; (room.unlocked = room.unlocked || {})[d] = true;
+    if (n) { n.doors[OPP[d]] = true; (n.unlocked = n.unlocked || {})[OPP[d]] = true; }
     const [a, b] = LANE[d], x = d === 'left' ? FL - 10 : d === 'right' ? FR + 10 : (a + b) / 2, y = d === 'up' ? FT - 20 : d === 'down' ? FB + 10 : (a + b) / 2 + 20;
     this.sparks(x, y, 22, '#ffd23f'); this.banner = {text, t: 1.4};
     this.doorsChanged = (this.doorsChanged || 0) + 1;   // the room repaints
+    this.saveProgress();
   }
   // Through a door: the start room's bottom door goes back outside.
   leaveRoom(dir) {
@@ -184,7 +197,16 @@ export class Game {
     }
     // the speech bubble goes when it's been up a while or whoever started it walks off
     if (this.speech) { const s = this.speech; s.t -= dt; if (s.t <= 0 || Math.hypot(s.by.x - s.npc.x, s.by.y - s.npc.y) > 170) this.speech = null; }
-    for (const ex of A.exits) if (P.some(p => p.x > ex.x && p.x < ex.x + ex.w && p.y > ex.y && p.y < ex.y + ex.h)) { this.travel(ex.to, ex.entry); return; }
+    for (const ex of A.exits) {
+      const p = P.find(p => p.x > ex.x && p.x < ex.x + ex.w && p.y > ex.y && p.y < ex.y + ex.h); if (!p) continue;
+      if (ex.sealed && !this.allBossesBeaten()) {   // the Last Dungeon's gate: shut until all four bosses are beaten
+        p.y = ex.y + ex.h + 6;
+        if (!(this.lockNagT > this.time)) { this.lockNagT = this.time + 2; const n = Object.keys(REGIONS).filter(id => this.beaten.includes(id)).length;
+          this.banner = {text: `Sealed! Beat all four bosses (${n}/4)`, t: 2}; }
+        continue;
+      }
+      this.travel(ex.to, ex.entry); return;
+    }
   }
 
   spawnEnemy(type, x, y) {
@@ -230,7 +252,7 @@ export class Game {
       if (roll < .3) this.drops.push({x: px, y: py, vx: rnd(-60, 60), vy: rnd(20, 80), t: 0});
       else if (roll < .45) this.drops.push({x: px, y: py, vx: rnd(-40, 40), vy: rnd(20, 60), t: 0, heart: true});
     }
-    if (any) this.solids = roomSolids(room);
+    if (any) { this.solids = roomSolids(room); this.saveProgress(); }
   }
   meleeArc(p, R, arc, dmg, kb) {
     this.smashAt(p.x, p.y, R, (px, py) => Math.hypot(px - p.x, py - p.y) < p.r + 30 || angDiff(Math.atan2(py - p.y, px - p.x), p.face) < arc / 2);
@@ -460,7 +482,10 @@ export class Game {
     const room = this.room;
     if (this.state === 'play' && !room.cleared) {
       if (this.spawnT > 0) this.spawnT -= dt;
-      else if (this.queue.length) { this.queue[0].t -= dt; if (this.queue[0].t <= 0) { const t = this.queue.shift().type, [x, y] = this.spawnSpot(t); this.spawnEnemy(t, x, y); } }
+      else if (this.queue.length && !(room.oneAtATime && this.enemies.length)) { this.queue[0].t -= dt; if (this.queue[0].t <= 0) {
+        const t = this.queue.shift().type, [x, y] = this.spawnSpot(t); this.spawnEnemy(t, x, y);
+        if (room.oneAtATime) { const e = this.enemies[this.enemies.length - 1]; e.hp = e.maxHp = Math.round(e.maxHp * .7); this.banner = {text: etype(t).name + '!', t: 1.6}; }   // the boss rush: one at a time, a bit weaker
+      } }
       else if (!this.enemies.length) this.roomCleared();
     }
     for (const e of this.enemies) this.updateEnemy(e, dt);
@@ -506,7 +531,7 @@ export class Game {
     // keys lying on the floor
     const it = room.item;
     if (it && it.shown && !it.taken && up.some(p => Math.hypot(p.x - it.x, p.y - it.y) < 34)) {
-      it.taken = true; this.dungeon.keys++; this.banner = {text: 'Got a key!', t: 1.4}; this.sparks(it.x, it.y - 16, 18, '#ffd23f');
+      it.taken = true; this.dungeon.keys++; this.saveProgress(); this.banner = {text: 'Got a key!', t: 1.4}; this.sparks(it.x, it.y - 16, 18, '#ffd23f');
     }
     // locked doors: walk into one with a key to open it
     if (room.cleared) for (const p of up) for (const d of Object.keys(room.doors)) {

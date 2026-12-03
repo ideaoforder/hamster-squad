@@ -77,15 +77,16 @@ function windingPath(r, a, b) {
   return path;
 }
 
-// o: {id, seed, look: {ground, path, trees, bush, dead}, hub: [x, y], house, gate: {at, to, entry},
+// o: {id, seed, look: {ground, path, trees, bush, dead}, hub: [x, y], house, gate(s): {at, to, entry, name, sealed},
 //     ends: [{side, along, to, entry, name, sign}]}
 function outdoors(o) {
   const r = rng(o.seed), w = W0, h = H0, L = o.look || {};
   const props = [], solids = [], placed = [], keepOut = [], exits = [], entries = {}, paths = [];
   const hub = o.hub;
   if (o.house) keepOut.push({x: hub[0] - 260, y: hub[1] - 380, w: 520, h: 470});
-  if (o.gate) keepOut.push({x: o.gate.at[0] - 240, y: o.gate.at[1] - 290, w: 480, h: 370});
-  if (o.house && o.gate) paths.push(windingPath(r, [hub[0], hub[1] + 30], [o.gate.at[0], o.gate.at[1] + 40]));   // a path to a gate off the hub
+  const gates = o.gates || (o.gate ? [o.gate] : []);
+  for (const G of gates) keepOut.push({x: G.at[0] - 240, y: G.at[1] - 290, w: 480, h: 370});
+  if (o.house) for (const G of gates) paths.push(windingPath(r, [hub[0], hub[1] + 30], [G.at[0], G.at[1] + 40]));   // paths to gates off the hub
   for (const e of o.ends) {
     const E = edge(e.side, e.along, w, h); e.E = E;
     keepOut.push({x: E.inside[0] - 150, y: E.inside[1] - 150, w: 300, h: 300});
@@ -135,12 +136,12 @@ function outdoors(o) {
     exits.push({x: dx - 30, y: dy - 26, w: 60, h: 22, to: 'house', entry: 'door'});
     entries.house = [dx, dy + 60];
   }
-  if (o.gate) {    // the dungeon entrance (src/props.js, one per region) is solid, except its opening
-    const [gx, gy] = o.gate.at, G = o.gate;
+  for (const G of gates) {    // dungeon entrances (src/props.js, one per dungeon): solid, except the opening
+    const [gx, gy] = G.at;
     props.push({kind: 'entrance', name: 'entrance-' + G.entry, x: gx, y: gy});
     solids.push({x: gx - 190, y: gy - 70, w: 130, h: 76}, {x: gx + 60, y: gy - 70, w: 130, h: 76}, {x: gx - 60, y: gy - 110, w: 120, h: 60});
-    exits.push({x: gx - 50, y: gy - 40, w: 100, h: 36, to: G.to, entry: G.entry});
-    entries.gate = [gx, gy + 60];
+    exits.push({x: gx - 50, y: gy - 40, w: 100, h: 36, to: G.to, entry: G.entry, sealed: G.sealed});
+    entries[G.name || 'gate'] = [gx, gy + 60];
   }
   // what the props look like here (trees, bushes, dead trees take the area's colours)
   for (const p of props) p.look = L;
@@ -151,11 +152,13 @@ function outdoors(o) {
   };
 }
 
-// The meadow: the hamster house in the top left, a path out to each region, and the Shifting Cave.
+// The meadow: the hamster house in the top left, a path out to each region, the Shifting Cave, and the
+// sealed gate to the Last Dungeon (it opens once all four bosses are beaten).
 const ALONG = {north: 1280, south: 1100, west: 900, east: 700};
 function meadow(seed) {
   return outdoors({id: 'meadow', name: 'The Meadow', seed, hub: [520, 380], house: true, flowers: true,
-    gate: {at: [1420, 1010], to: 'dungeon', entry: 'mystery'},
+    gates: [{at: [1420, 1010], to: 'dungeon', entry: 'mystery', name: 'cave'},
+      {at: [1020, 360], to: 'dungeon', entry: 'final', name: 'final', sealed: true}],
     ends: REGION_IDS.map(id => { const R = REGIONS[id]; return {side: R.side, along: ALONG[R.side], to: id, entry: 'meadow', name: id, sign: R.name}; })});
 }
 // A region: you come in from the meadow's side; its dungeon gate is at the far end.

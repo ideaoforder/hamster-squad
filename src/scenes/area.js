@@ -53,7 +53,10 @@ export class Area extends Phaser.Scene {
     // props, each kind and variant baked once, standing at their base so they sort with the hamsters
     const ps = A.propScale || 1;   // an area can draw its furniture smaller (the house does)
     for (const p of A.props) {
-      if (p.kind === 'entrance') { addProp(this, p.name, p.x, p.y); continue; }   // from the prop library (src/props.js)
+      if (p.kind === 'entrance') {   // from the prop library (src/props.js); the Last Dungeon's seals show the bosses beaten
+        const beaten = g.beaten.filter(id => id !== 'final').sort();
+        addProp(this, p.name, p.x, p.y, {beaten}, p.name === 'entrance-final' ? 'b' + beaten.join('-') : undefined); continue;
+      }
       const [w, h, ox, oy, paint] = PROPS[p.kind], key = ['prop', p.kind, p.v || 0, ps, A.id, p.label || ''].join('-');
       canvasTexture(this, key, w * ps, h * ps, RES, ctx => { ctx.scale(ps, ps); ctx.translate(ox, oy); paint(ctx, p.v || 0, p); });
       this.add.image(p.x, p.y, key).setOrigin(ox / w, oy / h).setScale(1 / RES).setDepth(p.y);

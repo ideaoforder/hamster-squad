@@ -41,5 +41,8 @@ iPads with controllers, up to 4 players.
 
 ## Saves
 
-The browser keeps the world's seed (`dungeon-hamsters-world`), which bosses are beaten, and each player's outfit.
-Pause and hold special to start a new world (outfits are kept).
+The browser keeps the world's seed (`dungeon-hamsters-world`), which bosses are beaten, each dungeon's progress
+(rooms cleared, doors unlocked, keys, chests, smashed pots: `dungeon-hamsters-progress`), and each player's outfit.
+The Last Dungeon's gate in the meadow opens once all four bosses are beaten; at its heart they all come back, one
+after another.
+Pause and hold special to start a new world (outfits are kept; everything else starts over).

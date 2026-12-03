@@ -8,7 +8,7 @@
 // so props only go in the four corners.
 import {rng} from './kit.js';
 import {ETYPES} from './config.js';
-import {REGIONS} from './regions.js';
+import {REGIONS, FINAL} from './regions.js';
 
 export const TS = 48, COLS = 20, ROWS = 11, ROOM_W = COLS * TS, ROOM_H = ROWS * TS;
 export const DIRS = {up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0]};
@@ -25,14 +25,14 @@ const GRID = 7;   // the floor plan fits in a 7 x 7 grid; the entrance is bottom
 // the Big Key give it up once their monsters are beaten.
 export function makeDungeon(seed, region) {
   const R = rng(seed), pick = a => a[Math.floor(R() * a.length)];
-  const look = region === 'mystery' ? mysteryLook(R) : REGIONS[region];
+  const look = region === 'mystery' ? mysteryLook(R) : region === 'final' ? FINAL : REGIONS[region];
   const key = (x, y) => x + ',' + y, rooms = new Map();
   const add = (x, y) => { const r = {gx: x, gy: y, doors: {}, kind: 'fight', cleared: false, visited: false}; rooms.set(key(x, y), r); return r; };
   const at = (r, d) => rooms.get(key(r.gx + DIRS[d][0], r.gy + DIRS[d][1]));
   const start = add(3, GRID - 1);
   // grow: knock a door through from a room into an empty neighbour. Mostly from the newest rooms (long
   // winding corridors), sometimes from anywhere (side branches).
-  const target = 15 + Math.floor(R() * 6);
+  const target = region === 'final' ? 22 + Math.floor(R() * 4) : 15 + Math.floor(R() * 6);
   for (let guard = 0; rooms.size < target && guard < 4000; guard++) {
     const list = [...rooms.values()], from = R() < .65 ? list[list.length - 1 - Math.floor(R() * Math.min(2, list.length))] : pick(list);
     const dir = pick(Object.keys(DIRS)), [dx, dy] = DIRS[dir], x = from.gx + dx, y = from.gy + dy;
@@ -87,15 +87,43 @@ export function makeDungeon(seed, region) {
     const n = r.kind === 'start' || quiet ? 0 : r.kind === 'treasure' ? 2 : Math.min(5, 2 + Math.floor(r.depth / 3));
     r.enemies = Array.from({length: n}, () => pick(r.pool));
     const big = look.monsters[2]; let k = 0; r.enemies = r.enemies.map(t => t === big && k++ ? look.monsters[0] : t);
-    if (r.kind === 'boss') { r.enemies = [look.boss]; r.pool = [look.monsters[0]]; }
+    if (r.kind === 'boss') { r.enemies = look.rush ? [...look.rush] : [look.boss]; r.pool = [look.monsters[0]]; r.oneAtATime = !!look.rush; }
     if (quiet) r.cleared = true;
     r.chest = r.kind === 'treasure' ? {x: 480, y: 312, open: false, gives: 'heal'} : r.reward === 'bigkey' ? {x: 480, y: 312, open: false, gives: 'bigkey', big: true} : null;
     r.item = r.reward === 'key' ? {kind: 'key', x: 480, y: 300, taken: false} : null;
     if (r.cleared) { if (r.chest) r.chestShown = true; if (r.item) r.item.shown = true; }
     delete r.parent;
   }
-  const home = region === 'mystery' ? {area: 'meadow', entry: 'gate'} : {area: region, entry: 'gate'};
+  const home = region === 'mystery' ? {area: 'meadow', entry: 'cave'} : region === 'final' ? {area: 'meadow', entry: 'final'} : {area: region, entry: 'gate'};
   return {seed, region, look, home, rooms, start: key(start.gx, start.gy), key, grid: GRID, keys: 0, bigKey: false};
+}
+
+// What a player has done in a dungeon, to save and put back on the next visit (src/game.js keeps it).
+// rooms: 'x,y' -> [visited, cleared, chest opened, key taken, smashed prop indexes]; open: unlocked doors.
+export function dungeonProgress(D) {
+  const rooms = {}, open = [];
+  for (const [k, r] of D.rooms) {
+    rooms[k] = [+r.visited, +r.cleared, +!!(r.chest && r.chest.open), +!!(r.item && r.item.taken), r.props.flatMap((p, i) => p.broken ? [i] : [])];
+    for (const d of Object.keys(r.doors)) if (r.unlocked && r.unlocked[d]) open.push(k + ',' + d);
+  }
+  return {rooms, open, keys: D.keys, bigKey: D.bigKey};
+}
+export function applyProgress(D, P) {
+  if (!P) return;
+  for (const [k, [v, c, o, t, broken]] of Object.entries(P.rooms)) {
+    const r = D.rooms.get(k); if (!r) continue;
+    r.visited = !!v; r.cleared = !!c;
+    if (r.chest) { r.chest.open = !!o; r.chestShown = r.cleared; }
+    if (r.item) { r.item.taken = !!t; r.item.shown = r.cleared; }
+    for (const i of broken) if (r.props[i]) r.props[i].broken = true;
+  }
+  for (const s of P.open) {
+    const [x, y, d] = s.split(','), r = D.rooms.get(x + ',' + y), n = r && D.rooms.get(D.key(+x + DIRS[d][0], +y + DIRS[d][1]));
+    if (!r) continue;
+    r.doors[d] = true; (r.unlocked = r.unlocked || {})[d] = true;
+    if (n) { n.doors[OPP[d]] = true; (n.unlocked = n.unlocked || {})[OPP[d]] = true; }
+  }
+  D.keys = P.keys; D.bigKey = P.bigKey;
 }
 
 // The Shifting Cave: a different look, mix of monsters and boss every visit.

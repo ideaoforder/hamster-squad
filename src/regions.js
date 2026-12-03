@@ -34,3 +34,11 @@ export const REGIONS = {
   },
 };
 export const REGION_IDS = Object.keys(REGIONS);
+
+// The Last Dungeon, behind the sealed gate in the meadow: it opens once all four bosses are beaten.
+// Its monsters are the toughest of every region's, and at its heart all four bosses wait, one after another.
+export const FINAL = {
+  name: 'The Last Dungeon', monsters: ['skeleton', 'werewolf', 'yeti'], boss: 'rush',
+  rush: ['wendigo', 'tikbaling', 'mothman', 'manticore'],
+  stone: {floor: ['#4a4258', '#544b63', '#433b50'], grout: '#2e2838', wall: ['#5d536e', '#4b4259', '#3a3346', '#7a6f8c'], void: '#0e0a14', accent: 'banners'},
+};
