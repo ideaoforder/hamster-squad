@@ -130,7 +130,7 @@ export class Room extends Phaser.Scene {
     }
     for (const p of g.players) if (!p.down && p.buffs) {   // timed items: a coloured ring underfoot
       const ids = Object.keys(p.buffs); if (!ids.length) continue;
-      const col = {'strength-potion': 0xff9f2e, 'red-moon-fruit': 0xff5a6e, 'balloon-fruit': 0xff9ad5, 'magic-fruit': 0xc08cff}[ids[0]];
+      const col = {'strength-potion': 0x4f8fff, 'red-moon-fruit': 0xff5a6e, 'balloon-fruit': 0xff9ad5, 'magic-fruit': 0xc08cff}[ids[0]];
       u.lineStyle(3, col, .5 + Math.sin(g.time * 8) * .25); u.strokeEllipse(p.x, p.y - 2, 46, 18);
     }
     for (const p of g.players) if (p.down) {

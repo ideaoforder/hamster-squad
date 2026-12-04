@@ -336,7 +336,7 @@ export class Game {
       p.hp = p.maxHp; this.sparks(p.x, p.y - 30, 16, '#ff8a9a'); done('Healed!', '#ff8a9a'); return;
     }
     if (!combat) { say('Save that for a dungeon!'); return; }
-    if (BUFFS[id]) { p.buffs[id] = BUFFS[id]; this.sparks(p.x, p.y - 30, 18, {'strength-potion': '#ff9f2e', 'red-moon-fruit': '#ff5a6e', 'balloon-fruit': '#ff9ad5', 'magic-fruit': '#c08cff'}[id]); done(ITEMS[id].name + '!'); return; }
+    if (BUFFS[id]) { p.buffs[id] = BUFFS[id]; this.sparks(p.x, p.y - 30, 18, {'strength-potion': '#6fa8ff', 'red-moon-fruit': '#ff5a6e', 'balloon-fruit': '#ff9ad5', 'magic-fruit': '#c08cff'}[id]); done(ITEMS[id].name + '!'); return; }
     if (id === 'sun-fruit') {   // a ring of sun-fire
       this.addFx({t: 'ring', x: p.x, y: p.y - 10, R: 230, life: .55, max: .55, hit: new Set()}); this.shake(6); done('Sun burst!', '#ffd23f'); return;
     }

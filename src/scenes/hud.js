@@ -65,7 +65,7 @@ export class Hud extends Phaser.Scene {
     this.icon = icon;
     this.shopPanels = [0, 1, 2, 3].map(i => {
       const x = 14 + i * 236, y = 66;
-      const rows = STOCK.map((id, k) => ({id, img: icon(id, x + 26, y + 92 + k * 34, 30),
+      const rows = STOCK.map((id, k) => ({id, img: icon(id, x + 26, y + 93 + k * 34, 46),
         name: this.add.text(x + 46, y + 70 + k * 34, ITEMS[id].name, small(13, '#ffffff')),
         price: this.add.text(x + 212, y + 70 + k * 34, String(ITEMS[id].price), small(13, '#ffd23f')).setOrigin(1, 0)}));
       const P = {x, y, rows,

@@ -10,7 +10,8 @@
 import {OUT, shape, fillOnly, line, rr, el, shadow, shade} from './kit.js';
 
 export const PROP_FILES = ['chest', 'chest-open', 'big-chest', 'big-chest-open', 'key', 'heart', 'barrel', 'crate', 'pot', 'statue', 'grave', 'cross',
-  'entrance-frost', 'entrance-ruins', 'entrance-town', 'entrance-sands', 'entrance-mystery'];
+  'entrance-frost', 'entrance-ruins', 'entrance-town', 'entrance-sands', 'entrance-mystery',
+  'red-moon-fruit', 'sun-fruit', 'cold-fruit', 'balloon-fruit', 'magic-fruit', 'health-potion', 'poison-potion', 'strength-potion'];
 // Dungeon entrances: how wide each stands (tools/fit_entrance.py), and how far its doorway sits off its middle.
 // src/areas.js makes them solid either side of a doorway 100 px wide.
 export const ENTRANCES = {frost: {w: 480, dx: -12, h: 302}, ruins: {w: 600, dx: 0, h: 388}, town: {w: 520, dx: 0, h: 336},
@@ -290,11 +291,7 @@ function paintStall(ctx) {           // Remy's stand: a counter of goods under a
   shape(ctx, rr(ctx, -140, -70, 280, 70, 5), '#b98345', 3);
   for (let x = -130; x < 135; x += 32) line(ctx, [x, -62, x, -6], '#8a5a32', 2);
   shape(ctx, rr(ctx, -148, -82, 296, 16, 4), '#a8703f', 3);
-  // goods on the counter
-  ctx.save(); ctx.translate(-108, -80); paintFruit(ctx, 'moon'); ctx.restore();
-  ctx.save(); ctx.translate(-66, -80); paintFruit(ctx, 'sun'); ctx.restore();
-  ctx.save(); ctx.translate(66, -80); paintPotion(ctx, '#ff4d5e'); ctx.restore();
-  ctx.save(); ctx.translate(100, -80); paintPotion(ctx, '#7ed957'); ctx.restore();
+  // (the goods on the counter are props of their own: src/areas.js puts them there)
   // the awning, red and cream stripes with a scalloped edge
   ctx.save(); ctx.beginPath(); ctx.moveTo(-160, -170); ctx.lineTo(-140, -220); ctx.lineTo(140, -220); ctx.lineTo(160, -170); ctx.closePath(); ctx.clip();
   for (let k = 0; k < 10; k++) { ctx.fillStyle = k % 2 ? '#fbe9c6' : '#d23b3b'; ctx.fillRect(-160 + k * 32, -222, 32, 56); }

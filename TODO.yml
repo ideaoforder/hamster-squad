@@ -239,7 +239,7 @@ tasks:
       - {name: entrance-mystery, size: "400x260", note: "the Shifting Cave in the meadow: a rocky mound with a swirling purple portal"}
 
   - id: items
-    status: todo
+    status: done
     file: art/raw/props/items.png
     reference: art/sketches/items.jpg
     what: >
@@ -255,6 +255,7 @@ tasks:
       - {name: health-potion, note: "round flask with a long neck and a cork, red inside"}
       - {name: poison-potion, note: "the same flask, green inside"}
       - {name: strength-potion, note: "the same flask, orange inside"}
+      # done: art/raw/props/items.png (pixel art on dark, cut with tools/cut_items.py). The stall is still code-drawn.
       - {name: shop-stall, size: "320x250", note: "optional: Remy's fruit stand, a counter under a striped awning with a SHOP sign"}
 
   - id: effects

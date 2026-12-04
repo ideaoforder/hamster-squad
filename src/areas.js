@@ -126,6 +126,8 @@ function outdoors(o) {
   if (o.shop) {   // the shop: a stall with its keeper behind the counter (src/props.js, src/shop.js)
     const [sx, sy] = o.shop;
     props.push({kind: 'lib', name: 'shop-stall', x: sx, y: sy});
+    for (const [dx, name] of [[-112, 'red-moon-fruit'], [-76, 'sun-fruit'], [-40, 'cold-fruit'], [44, 'health-potion'], [78, 'poison-potion'], [112, 'strength-potion']])
+      props.push({kind: 'lib', name, x: sx + dx, y: sy - 78});   // goods on the counter
     solids.push({x: sx - 150, y: sy - 84, w: 300, h: 88});
     interact.push({kind: 'shop', x: sx, y: sy + 40, r: 95, label: 'Shop'});
     for (const v of VILLAGERS.filter(v => v.at === 'shop')) npcs.push({...v, x: sx, y: sy - 96});
