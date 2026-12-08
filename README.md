@@ -22,9 +22,10 @@ iPads with controllers, up to 4 players.
     and the shop menu. Each player carries up to 3 items; the item button uses the first. Effects are in `Game.useItem`.
     Sprocket's workshop next door sells upgrades (`UPGRADES`): weapon (more damage), armor (less damage taken) and
     special (shorter cooldown), three levels each, kept per player slot.
-  - `music.js`: background music. Drop mp3s in `assets/music/` and list their names in `MUSIC_FILES`; tracks are
-    picked by place (`title`, `house`, `meadow`, `frost`/`ruins`/`town`/`sands`, `dungeon` or `dungeon-<region>`,
-    `boss` or `boss-<region>`, `final`, `final-boss`), falling back to the plainer name, and crossfade.
+  - `music.js`: background music, looped seamlessly with Web Audio. Add a track with
+    `tools/add_music.py <loop.wav> <name>` and list it in `MUSIC`. Tracks are picked by place (`title`, `house`,
+    `meadow`, `frost`/`ruins`/`town`/`sands`, `dungeon` or `dungeon-<region>`, `boss` or `boss-<region>`, `final`,
+    `final-boss`), falling back to the plainer name and finally `theme`, and crossfade.
   - `villagers.js`: the locals (who, where, their name and what they say). Walk up and press attack to talk.
   - `regions.js`: the four regions around the meadow (Frostwood, Old Ruins, Red Moon Town, Sunscorch Ruins): their colours,
     monsters, boss and dungeon tint. Each boss rules one region; its dungeon is at the region's far end.
