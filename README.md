@@ -46,6 +46,8 @@ iPads with controllers, up to 4 players.
   (then list them in `PROP_FILES` in `src/props.js`).
 - `tools/fit_entrance.py <png> <name> <width>`: fits a drawn dungeon entrance (transparent background) into
   `assets/props/entrance-<name>.png` and reports its doorway's width and offset (`ENTRANCES` in `src/props.js`).
+- `tools/monster_sheet.py [out.pdf] [--fonts dir]`: a printable Monster Book (every enemy and boss, its numbers from
+  `ETYPES`, what it does now, and lines to write what it should do).
 - `tools/cut_turnaround.py <sheet> <name> <height> [--out dir] [--crop x0,y0,x1,y1]`: cuts a 2x2 magenta turnaround
   (front, back, left, right) into four pictures: monsters into `assets/monsters/` (`art` in `ETYPES`), villagers into
   `assets/villagers/`.
