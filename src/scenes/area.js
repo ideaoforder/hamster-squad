@@ -7,6 +7,7 @@ import {AREAS} from '../areas.js';
 import * as K from '../kit.js';
 import {showTouch} from '../input.js';
 import {drawParty, forgetUnseen} from './party.js';
+import {drawFight, drawFightUnder, drawFightOver} from './fight.js';
 
 // How to paint each kind of ground and prop. Props: [width, height, origin x, origin y, painter].
 const GROUND = {
@@ -64,10 +65,13 @@ export class Area extends Phaser.Scene {
     }
     // the locals: four facings each, turning to look at whoever is nearby
     this.npcs = (A.npcs || []).map(n => ({n, img: this.add.image(n.x, n.y, n.who + '-front').setOrigin(.5, 1).setScale(.5).setDepth(n.y), look: 'front'}));
-    this.bubble = this.add.graphics().setDepth(9400);
-    this.bubbleName = this.add.text(0, 0, '', {fontFamily: FONT, fontSize: '16px', color: '#8a4b20'}).setDepth(9401).setOrigin(.5, 0);
-    this.bubbleText = this.add.text(0, 0, '', {fontFamily: 'system-ui, sans-serif', fontStyle: 'bold', fontSize: '15px', color: '#2b1d16', align: 'center', wordWrap: {width: 260}}).setDepth(9401).setOrigin(.5, 0);
-    this.prompts = A.interact.map(i => this.add.text(i.x, i.y - 210, 'Attack: ' + i.label, {fontFamily: FONT, fontSize: '18px', color: '#ffffff', stroke: '#1a1222', strokeThickness: 5}).setOrigin(.5).setDepth(9000).setVisible(false));
+    this.bubble = this.add.graphics().setDepth(1e6 + 5);
+    this.bubbleName = this.add.text(0, 0, '', {fontFamily: FONT, fontSize: '16px', color: '#8a4b20'}).setDepth(1e6 + 6).setOrigin(.5, 0);
+    this.bubbleText = this.add.text(0, 0, '', {fontFamily: 'system-ui, sans-serif', fontStyle: 'bold', fontSize: '15px', color: '#2b1d16', align: 'center', wordWrap: {width: 260}}).setDepth(1e6 + 6).setOrigin(.5, 0);
+    this.prompts = A.interact.map(i => this.add.text(i.x, i.y - 210, 'Attack: ' + i.label, {fontFamily: FONT, fontSize: '18px', color: '#ffffff', stroke: '#1a1222', strokeThickness: 5}).setOrigin(.5).setDepth(1e6 + 4).setVisible(false));
+    // fights (werewolves at night) and the dark: a blue shade over the world, under the name tags and speech
+    this.under = this.add.graphics().setDepth(-3); this.over = this.add.graphics().setDepth(1e6 + 1);
+    this.dark = this.add.graphics().setDepth(1e6);
     const cam = this.cameras.main; cam.setBounds(0, 0, Math.max(W, A.w), Math.max(H, A.h));
     this.views = new Map();
     this.centre(true);
@@ -88,9 +92,15 @@ export class Area extends Phaser.Scene {
     if (g.area === 'dungeon') { this.scene.start('room'); return; }
     if (g.area !== this.A.id) { this.scene.restart(); return; }
     showTouch(g.players.some(p => p.dev === 'touch'), g.players.length > 0);
+    if (g.shakeReq) { this.cameras.main.shake(200, g.shakeReq * .0018); g.shakeReq = 0; }
     for (const v of this.views.values()) v.seen = false;
     drawParty(this, g, this.views);
+    drawFight(this, g, this.views);
     forgetUnseen(this.views);
+    this.under.clear(); drawFightUnder(this.under, g); this.over.clear(); drawFightOver(this.over, g);
+    const cam = this.cameras.main;   // (moved with the camera: it covers the whole view)
+    const dk = (this.A.id === 'house' ? .3 : .6) * g.darkness(); this.dark.clear();
+    if (dk > 0) { this.dark.fillStyle(0x0c1440, dk); this.dark.fillRect(cam.scrollX - 40, cam.scrollY - 40, W + 80, H + 80); }
     // the prompt floats over the head of whoever is standing at the thing
     this.A.interact.forEach((i, k) => { const p = !(g.speech && g.speech.npc === i.npc) && g.players.find(p => p.near === i && !p.menu.open);
       this.prompts[k].setVisible(!!p); if (p) this.prompts[k].setPosition(p.x, p.y - 92 + Math.sin(g.time * 4) * 3); });
@@ -100,17 +110,18 @@ export class Area extends Phaser.Scene {
 
   drawLocals(g) {
     for (const v of this.npcs) {
-      const {n} = v, near = g.players.filter(p => !p.menu.open).sort((a, b) => Math.hypot(a.x - n.x, a.y - n.y) - Math.hypot(b.x - n.x, b.y - n.y))[0];
+      const {n} = v; v.img.setVisible(!n.wolf); if (n.wolf) continue;   // out as a werewolf tonight
+      const near = g.players.filter(p => !p.menu.open).sort((a, b) => Math.hypot(a.x - n.x, a.y - n.y) - Math.hypot(b.x - n.x, b.y - n.y))[0];
       if (near && Math.hypot(near.x - n.x, near.y - n.y) < 240) {   // look at the nearest hamster
         const dx = near.x - n.x, dy = near.y - n.y;
         v.look = Math.abs(dx) > Math.abs(dy) * 1.2 ? (dx < 0 ? 'left' : 'right') : dy < 0 ? 'back' : 'front';
       } else v.look = ['front', 'left', 'front', 'right'][Math.floor((g.time + n.x * .01) / 2.5) % 4];   // look about
-      v.img.setTexture(n.who + '-' + v.look).setScale(.5, .5 * (1 + Math.sin(g.time * 3 + n.x) * .015));
+      v.img.setTexture(n.who + '-' + v.look).setPosition(n.x, n.y).setDepth(n.y).setScale(.5, .5 * (1 + Math.sin(g.time * 3 + n.x) * .015));
     }
     const s = g.speech, o = this.bubble; o.clear();
     this.bubbleName.setVisible(!!s); this.bubbleText.setVisible(!!s);
     if (!s) return;
-    this.bubbleName.setText(s.npc.name); this.bubbleText.setText(s.npc.lines[s.i]);
+    this.bubbleName.setText(s.npc.name); this.bubbleText.setText(s.text || s.npc.lines[s.i]);
     const w = Math.max(this.bubbleText.width, this.bubbleName.width) + 28, h = this.bubbleText.height + 40, x = s.npc.x, y = s.npc.y - 78 - h;
     o.fillStyle(0x2b1d16, 1); o.fillRoundedRect(x - w / 2 - 3, y - 3, w + 6, h + 6, 14); o.fillTriangle(x - 12, y + h, x + 12, y + h, x, y + h + 16);
     o.fillStyle(0xfff6e4, 1); o.fillRoundedRect(x - w / 2, y, w, h, 12); o.fillTriangle(x - 8, y + h - 2, x + 8, y + h - 2, x, y + h + 11);

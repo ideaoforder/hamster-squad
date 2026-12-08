@@ -16,6 +16,10 @@ import {ITEMS, BUFFS, newShop, stepShop} from './shop.js';
 const rnd = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const TAU = Math.PI * 2;
+// Day and night: DAY seconds of daylight, then NIGHT of dark, fading over FADE at dusk and dawn.
+// At night werewolves are out in the meadow and the regions: some of the locals turn into one.
+export const DAY = 180, NIGHT = 90, FADE = 12;
+const WOLF_LINES = ['Huh? Where am I?', 'Why am I so hairy...? Oh. Sorry!', 'I had the strangest dream...', 'Did I bite anybody? I did not, right?', 'Thank you! I feel much better.'];
 const angDiff = (a, b) => { let d = (a - b) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return Math.abs(d); };
 
 export class Game {
@@ -31,6 +35,25 @@ export class Game {
     save('dungeon-hamsters-world', this.world); buildWorld(this.world);
     this.newWorldT = 0; this.wantNewWorld = false;
     this.progress = load('dungeon-hamsters-progress', {});   // each dungeon's rooms, doors, keys and chests
+    this.clock = 20; this.cured = new Set(); this.lastNight = false; this.townKO = 0;   // day and night
+  }
+  dayT() { return this.clock % (DAY + NIGHT); }
+  isNight() { return this.dayT() >= DAY; }
+  nightNo() { return Math.floor(this.clock / (DAY + NIGHT)); }
+  // How dark it is, 0 (day) to 1 (night): it gets dark over the end of the day and light over the end of the night.
+  darkness() { const t = this.dayT(); return t < DAY ? Math.max(0, (t - (DAY - FADE)) / FADE) : Math.min(1, (DAY + NIGHT - t) / FADE); }
+  // Who turns tonight in this area: about half the locals (not the shopkeepers), the same ones all night.
+  wolvesTonight(A) {
+    const locals = (A.npcs || []).filter(n => !n.at); if (!locals.length || A.id === 'house') return [];
+    let h = (this.world ^ (this.nightNo() * 2654435761) ^ A.id.length * 40503) >>> 0;
+    const r = () => { h = (h * 1103515245 + 12345) >>> 0; return h / 4294967296; };
+    const pick = locals.map(n => [r(), n]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+    return pick.slice(0, Math.max(1, Math.round(locals.length / 2)));
+  }
+  // The play field: a dungeon room's floor, or the area's bounds.
+  field() {
+    if (this.area === 'dungeon') return {x0: FL, x1: FR, y0: FT, y1: FB, solids: this.solids};
+    const A = AREAS[this.area]; return {...A.bounds, solids: A.solids};
   }
   // Coins and what's in everyone's bag, kept between visits.
   saveStuff() {
@@ -102,7 +125,7 @@ export class Game {
   }
   // The whole party goes together. Arriving heals everyone; going to the dungeon makes a new one.
   travel(to, entry) {
-    this.area = to; this.enemies = []; this.projs = []; this.drops = []; this.fx = []; this.queue = []; this.speech = null; this.saveStuff();
+    this.area = to; this.townKO = 0; this.enemies = []; this.projs = []; this.drops = []; this.fx = []; this.queue = []; this.speech = null; this.saveStuff();
     for (const p of this.players) {
       const C = CLASSES[p.cls];
       const wasDown = p.down || this.state === 'over', hearts = this.maxHearts();
@@ -207,21 +230,24 @@ export class Game {
   }
 
   // Walking around a calm area: bump into things, open the wardrobe, go through doors.
+  // Returns true if the party left.
   updateTown(dt) {
-    const A = AREAS[this.area];
-    for (const p of this.players) if (!this.busy(p)) this.updatePlayer(p, dt, false);
-    const P = this.players.filter(p => !this.busy(p));
+    const A = AREAS[this.area], fighting = this.enemies.length > 0;   // werewolves about: attacks are real
+    if (this.townKO > 0 && (this.townKO -= dt) <= 0) { this.travel('house', 'start'); this.banner = {text: 'Everyone woke up at home', t: 2}; return true; }
+    for (const p of this.players) if (!this.busy(p)) this.updatePlayer(p, dt, fighting);
+    const P = this.players.filter(p => !this.busy(p) && !p.down);
     for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) {
       const a = P[i], b = P[j], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || .01, m = a.r + b.r;
       if (d < m) { const o = (m - d) / 2; a.x -= dx / d * o; a.y -= dy / d * o; b.x += dx / d * o; b.y += dy / d * o; }
     }
     for (const p of P) {
       collide(p, A);
-      p.near = A.interact.find(i => Math.hypot(i.x - p.x, i.y - p.y) < i.r) || null;
+      p.near = A.interact.find(i => !(i.npc && i.npc.wolf) && Math.hypot(i.x - p.x, i.y - p.y) < i.r) || null;
       if (p.near && p.atkEdge && p.near.kind === 'wardrobe') { p.menu = {...newMenu(), open: true}; p.actName = null; }
       if (p.near && p.atkEdge && (p.near.kind === 'shop' || p.near.kind === 'smith')) { p.shop = {...newShop(p.near.kind), open: true}; p.actName = null; }
       if (p.near && p.atkEdge && p.near.kind === 'talk') {   // talking: each press, their next line
         const n = p.near.npc, again = this.speech && this.speech.npc === n;
+        if (again && this.speech.text && this.speech.t > 2.5) continue;   // just turned back from a werewolf: let them finish
         this.speech = {npc: n, i: again ? (this.speech.i + 1) % n.lines.length : 0, t: 6, by: p};
       }
     }
@@ -235,8 +261,9 @@ export class Game {
           this.banner = {text: `Sealed! Beat all four bosses (${n}/4)`, t: 2}; }
         continue;
       }
-      this.travel(ex.to, ex.entry); return;
+      this.travel(ex.to, ex.entry); return true;
     }
+    return false;
   }
 
   spawnEnemy(type, x, y) {
@@ -268,6 +295,7 @@ export class Game {
       const n = T.coins + Math.floor(Math.random() * 2);
       for (let i = 0; i < n; i++) this.drops.push({x: e.x, y: e.y, vx: rnd(-90, 90), vy: rnd(-90, 90), t: 0});
       if (T.boss) this.shake(8);
+      if (e.npc) this.cure(e, by);
       if (by && by.buffs['red-moon-fruit'] && by.hp < by.maxHp) { by.hp++; this.floatText(by.x, by.y - 70, '+1', '#ff8a9a'); this.sparks(by.x, by.y - 30, 8, '#ff5a6e'); }
     }
   }
@@ -294,14 +322,17 @@ export class Game {
       if (d < R + e.r && (d < p.r + e.r + 4 || angDiff(Math.atan2(dy, dx), p.face) < arc / 2)) this.damageEnemy(e, dmg, p.x, p.y, kb); }
   }
   hurtPlayer(p, dmg) {
-    if (p.inv > 0 || p.down || this.state !== 'play' || p.buffs['balloon-fruit']) return;
+    if (p.inv > 0 || p.down || !(this.state === 'play' || this.state === 'town') || this.busy(p) || p.buffs['balloon-fruit']) return;
     // armour: the class's, then each workshop level; what's left is rounded to half hearts (at least half)
     dmg = Math.max(.5, Math.round(dmg * CLASSES[p.cls].armor * Math.pow(.8, this.up(p, 'armor')) * 2) / 2);
     p.hp -= dmg; p.inv = 1; p.actName = 'hurt'; p.actT = 0; this.shake(3);
     this.floatText(p.x, p.y - 60, dmg === .5 ? '-½' : '-' + (dmg % 1 ? Math.floor(dmg) + '½' : dmg), '#ff6b6b'); this.sparks(p.x, p.y - 20, 6, '#ff9b9b');
     if (p.hp <= 0) {
       p.hp = 0; p.down = true; p.spin = 0; p.ram = 0; p.classLocked = false;   // knocked out: free to change class
-      if (this.players.every(q => q.down)) { this.state = 'over'; this.endT = 0; this.banner = {text: '', t: 0}; }
+      if (this.players.every(q => q.down)) {
+        if (this.state === 'town') { this.townKO = 2.5; this.banner = {text: 'Knocked out!', t: 2.5}; }   // out at night: wake up at home
+        else { this.state = 'over'; this.endT = 0; this.banner = {text: '', t: 0}; }
+      }
     }
   }
   attack(p) {
@@ -348,7 +379,7 @@ export class Game {
       this.smashAt(p.x, p.y, p.r + 10);
     } else { const sp = C.speed * (p.spin > 0 ? .6 : 1) * (p.buffs['balloon-fruit'] ? 1.25 : 1); p.x += mx * sp * dt; p.y += my * sp * dt; }
     if (p.spin > 0) { p.spin -= dt; p.spinTick -= dt; if (p.spinTick <= 0) { p.spinTick = .14; this.hitCircle(p.x, p.y, 74, 1, 240); } }
-    if (inp.atk && p.atkT <= 0 && p.ram <= 0 && p.spin <= 0) { p.atkT = C.atkCd; this.attack(p); }
+    if (inp.atk && p.atkT <= 0 && p.ram <= 0 && p.spin <= 0 && !(this.state === 'town' && p.near && p.near.kind !== 'talk')) { p.atkT = C.atkCd; this.attack(p); }
     if (spEdge && p.spT <= 0 && p.ram <= 0) { p.spT = this.spCd(p); this.special(p); }
     this.attacker = null;
   }
@@ -371,7 +402,7 @@ export class Game {
       done('Brrr! Frozen!', '#bfe6ff'); return;
     }
     if (id === 'poison-potion') {   // a poison cloud ahead of you
-      const x = clamp(p.x + Math.cos(p.face) * 140, FL + 40, FR - 40), y = clamp(p.y + Math.sin(p.face) * 140, FT + 30, FB - 10);
+      const f = this.field(), x = clamp(p.x + Math.cos(p.face) * 140, f.x0 + 40, f.x1 - 40), y = clamp(p.y + Math.sin(p.face) * 140, f.y0 + 30, f.y1 - 10);
       this.addFx({t: 'cloud', x, y, R: 85, life: 4.5, max: 4.5, tick: 0, by: p}); done('Poison!', '#9be07a'); return;
     }
   }
@@ -387,6 +418,11 @@ export class Game {
     const dx = tg.x - e.x, dy = tg.y - e.y, d = Math.hypot(dx, dy) || 1;
     const move = (vx, vy) => { e.x += vx * dt; e.y += vy * dt; e.walk += dt * 9; e.mvx = vx; e.mvy = vy; if (Math.abs(vx) > 5) e.face = vx < 0 ? -1 : 1; };
     if (e.windup <= 0 && e.dashT <= 0) e.face = dx < 0 ? -1 : 1;
+    if (e.npc && d > 430 && e.windup <= 0) {   // a werewolf out in an area prowls around its spot until someone comes close
+      const hx = e.npc.x + Math.cos(e.t * .5) * 70 - e.x, hy = e.npc.y + Math.sin(e.t * .5) * 35 - e.y, hd = Math.hypot(hx, hy) || 1;
+      if (hd > 6) move(hx / hd * 60, hy / hd * 60);
+      return;
+    }
     switch (T.ai) {
       case 'chase': {   // straight at you, a little wobbly
         const w = Math.sin(e.t * 5) * .5; move((dx / d - dy / d * w) * T.speed, (dy / d + dx / d * w) * T.speed); break;
@@ -492,6 +528,11 @@ export class Game {
   // Keep someone on the room's floor and out of its props. Hamsters may step into an open doorway (only
   // when lined up with it: no sliding sideways into one from along the wall).
   confine(o, player) {
+    if (this.area !== 'dungeon') {   // out in an area: its bounds and solids (flyers go over things)
+      const A = AREAS[this.area], b = A.bounds;
+      if (!player && etype(o.type).fly) { o.x = clamp(o.x, b.x0, b.x1); o.y = clamp(o.y, b.y0, b.y1); } else collide(o, A);
+      return;
+    }
     const r = this.room, fly = !player && etype(o.type).fly;
     const open = d => player && r.doors[d] && r.doors[d] !== 'lock' && r.doors[d] !== 'boss' && (r.cleared || r.doors[d] === 'exit');
     const [ux0, ux1] = LANE.up, [ly0, ly1] = LANE.left, m = o.r * .6;
@@ -519,48 +560,23 @@ export class Game {
     for (const o of this.players) this.confine(o, true); for (const o of this.enemies) this.confine(o, false);
   }
 
-  update(dt) {
-    if (pausePressed() && ['play', 'over', 'town'].includes(this.state)) this.paused = !this.paused;
-    if (this.paused) {   // hold special on the pause screen for a new world
-      touch.tap = false;
-      const held = this.players.some(p => { const i = read(p.dev); return i && i.sp; });
-      this.newWorldT = held ? this.newWorldT + dt : 0;
-      if (this.newWorldT > 2.5 && !this.wantNewWorld) this.newWorld();
-      return;
-    }
-    this.time += dt;
-    for (const id of deviceIds()) { if (this.players.some(p => p.dev === id)) continue; if (wantsJoin(id)) this.joinPlayer(id); }
-    touch.tap = false;
-    this.banner.t -= dt;
-    if (this.state === 'title') return;
-    // the wardrobe: players dressing up don't move; closing it saves their look
-    const closed = stepWardrobe(this.players.filter(p => p.menu.open), dt);
-    if (closed.length) { saveLooks(this.players); for (const p of closed) { p.prev = {atk: true, sp: true, swap: true}; if (this.state === 'town') p.hp = p.maxHp = this.maxHearts(); } }
-    const left = stepShop(this, this.players.filter(p => p.shop.open), dt);
-    for (const p of left) p.prev = {atk: true, sp: true, swap: true, item: true};
-    if (this.state === 'town') { this.updateTown(dt); return; }
-
-    for (const p of this.players) this.updatePlayer(p, dt);
+  // Knocked-out hamsters get back up when a teammate stands by them for a moment.
+  revives(dt) {
     for (const p of this.players) {
       if (!p.down) continue;
       const helper = this.players.some(q => !q.down && Math.hypot(q.x - p.x, q.y - p.y) < 52);
       p.revive = helper ? p.revive + dt : Math.max(0, p.revive - dt);
       if (p.revive >= 1.5) { p.down = false; p.revive = 0; p.hp = Math.ceil(p.maxHp / 2); p.classLocked = true; p.inv = 1.5; this.sparks(p.x, p.y - 20, 14, '#9effa0'); this.floatText(p.x, p.y - 64, 'Revived!', '#9effa0'); }
     }
-    const room = this.room;
-    if (this.state === 'play' && !room.cleared) {
-      if (this.spawnT > 0) this.spawnT -= dt;
-      else if (this.queue.length && !(room.oneAtATime && this.enemies.length)) { this.queue[0].t -= dt; if (this.queue[0].t <= 0) {
-        const t = this.queue.shift().type, [x, y] = this.spawnSpot(t); this.spawnEnemy(t, x, y);
-        if (room.oneAtATime) { const e = this.enemies[this.enemies.length - 1]; e.hp = e.maxHp = Math.round(e.maxHp * .7); this.banner = {text: etype(t).name + '!', t: 1.6}; }   // the boss rush: one at a time, a bit weaker
-      } }
-      else if (!this.enemies.length) this.roomCleared();
-    }
+  }
+  // Monsters, shots, effects and pickups: the same in a dungeon room and out in an area at night.
+  fight(dt) {
+    const F = this.field();
     for (const e of this.enemies) this.updateEnemy(e, dt);
     this.separate();
     for (const q of this.projs) {
       q.x += q.vx * dt; q.y += q.vy * dt; q.life -= dt;
-      if (q.x < FL || q.x > FR || q.y < FT - 30 || q.y > FB || this.solids.some(b => q.x > b.x && q.x < b.x + b.w && q.y + 20 > b.y && q.y + 20 < b.y + b.h)) {
+      if (q.x < F.x0 || q.x > F.x1 || q.y < F.y0 - 30 || q.y > F.y1 || F.solids.some(b => q.x > b.x && q.x < b.x + b.w && q.y + 20 > b.y && q.y + 20 < b.y + b.h)) {
         if (q.team === 'p') this.smashAt(q.x, q.y + 20, 14);
         q.life = 0; this.sparks(q.x, q.y, 4, '#dddddd'); continue; }
       if (q.team === 'p') {
@@ -579,7 +595,7 @@ export class Game {
     this.fx = this.fx.filter(f => f.life > 0);
     for (const c of this.drops) {
       c.t += dt; c.x += c.vx * dt; c.y += c.vy * dt; c.vx *= Math.exp(-4 * dt); c.vy *= Math.exp(-4 * dt);
-      c.x = clamp(c.x, FL + 8, FR - 8); c.y = clamp(c.y, FT + 8, FB - 6); boxes(c, this.solids, 6);
+      c.x = clamp(c.x, F.x0 + 8, F.x1 - 8); c.y = clamp(c.y, F.y0 + 8, F.y1 - 6); boxes(c, F.solids, 6);
       if (c.t < .3) continue;
       for (const p of this.players) { if (p.down) continue; const dx = p.x - c.x, dy = p.y - c.y, d = Math.hypot(dx, dy);
         if (d < 18 && c.heart) { if (p.hp >= p.maxHp) continue; c.got = true; p.hp = Math.min(p.maxHp, p.hp + 1); this.sparks(c.x, c.y - 10, 8, '#ff8a9a'); this.floatText(p.x, p.y - 70, '+1', '#ff8a9a'); break; }
@@ -588,6 +604,73 @@ export class Game {
     }
     this.drops = this.drops.filter(c => !c.got);
     this.enemies = this.enemies.filter(e => !e.dead);
+  }
+  // Night out in an area: the locals picked for tonight turn into werewolves (and back at dawn).
+  night() {
+    const A = AREAS[this.area], night = this.isNight();
+    const wolves = night ? this.wolvesTonight(A).filter(n => !this.cured.has(this.nightNo() + ':' + n.name)) : [];
+    for (const n of A.npcs || []) {
+      if (n.at) continue;
+      if (!night && n.home) { this.moveLocal(n, n.home[0], n.home[1]); n.home = null; }
+      const turn = wolves.includes(n), e = this.enemies.find(e => e.npc === n);
+      if (turn && !e) {
+        this.spawnEnemy('werewolf', n.x, n.y); this.enemies[this.enemies.length - 1].npc = n;
+        if (this.speech && this.speech.npc === n) this.speech = null;
+      } else if (!turn && e) { e.dead = true; this.poof(e.x, e.y); this.sparks(e.x, e.y - 30, 10, '#ffe9a8'); }
+      n.wolf = turn;
+    }
+  }
+  // Move one of the locals (and the spot where you talk to them).
+  moveLocal(n, x, y) {
+    if (!n.home) n.home = [n.x, n.y];
+    const i = AREAS[this.area].interact.find(i => i.npc === n); n.x = x; n.y = y; if (i) { i.x = x; i.y = y; }
+  }
+  // A werewolf beaten: back to their old self, a bit confused.
+  cure(e, by) {
+    const n = e.npc; n.wolf = false; this.cured.add(this.nightNo() + ':' + n.name);
+    this.moveLocal(n, e.x, e.y);   // they wake up where they fell (and wander home in the morning)
+    this.sparks(e.x, e.y - 30, 18, '#ffe9a8');
+    const who = by && !by.down ? by : this.nearestPlayer(e) || this.players[0];
+    if (who) this.speech = {npc: n, i: 0, text: WOLF_LINES[Math.floor(Math.random() * WOLF_LINES.length)], t: 4, by: who};
+  }
+  update(dt) {
+    if (pausePressed() && ['play', 'over', 'town'].includes(this.state)) this.paused = !this.paused;
+    if (this.paused) {   // hold special on the pause screen for a new world
+      touch.tap = false;
+      const held = this.players.some(p => { const i = read(p.dev); return i && i.sp; });
+      this.newWorldT = held ? this.newWorldT + dt : 0;
+      if (this.newWorldT > 2.5 && !this.wantNewWorld) this.newWorld();
+      return;
+    }
+    this.time += dt;
+    for (const id of deviceIds()) { if (this.players.some(p => p.dev === id)) continue; if (wantsJoin(id)) this.joinPlayer(id); }
+    touch.tap = false;
+    this.banner.t -= dt;
+    if (this.state === 'title') return;
+    this.clock += dt;
+    if (this.isNight() !== this.lastNight) {   // dusk and dawn
+      this.lastNight = this.isNight();
+      if (this.state === 'town') this.banner = this.lastNight ? {text: this.area === 'house' ? 'Night falls...' : 'Night falls... werewolves are out!', t: 2.4} : {text: 'Good morning!', t: 2};
+    }
+    // the wardrobe: players dressing up don't move; closing it saves their look
+    const closed = stepWardrobe(this.players.filter(p => p.menu.open), dt);
+    if (closed.length) { saveLooks(this.players); for (const p of closed) { p.prev = {atk: true, sp: true, swap: true}; if (this.state === 'town') p.hp = p.maxHp = this.maxHearts(); } }
+    const left = stepShop(this, this.players.filter(p => p.shop.open), dt);
+    for (const p of left) p.prev = {atk: true, sp: true, swap: true, item: true};
+    if (this.state === 'town') { if (this.updateTown(dt)) return; this.revives(dt); this.night(); this.fight(dt); return; }
+
+    for (const p of this.players) this.updatePlayer(p, dt);
+    this.revives(dt);
+    const room = this.room;
+    if (this.state === 'play' && !room.cleared) {
+      if (this.spawnT > 0) this.spawnT -= dt;
+      else if (this.queue.length && !(room.oneAtATime && this.enemies.length)) { this.queue[0].t -= dt; if (this.queue[0].t <= 0) {
+        const t = this.queue.shift().type, [x, y] = this.spawnSpot(t); this.spawnEnemy(t, x, y);
+        if (room.oneAtATime) { const e = this.enemies[this.enemies.length - 1]; e.hp = e.maxHp = Math.round(e.maxHp * .7); this.banner = {text: etype(t).name + '!', t: 1.6}; }   // the boss rush: one at a time, a bit weaker
+      } }
+      else if (!this.enemies.length) this.roomCleared();
+    }
+    this.fight(dt);
     if (this.state === 'over') this.endT += dt;
     // knocked out: wake up at home
     if (this.state === 'over' && this.endT > 1.2 && this.players.some(p => p.atkEdge)) { this.travel('house', 'start'); return; }

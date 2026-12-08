@@ -31,7 +31,8 @@ iPads with controllers, up to 4 players.
   - `paint.js`: code-drawn small things (coins, arrows, magic orbs).
   - `actors.js`: live sprites redrawn each frame: hamsters via `hamster-rig.js`.
   - `scenes/`: `boot` (load and bake), `area` (house and meadow, camera follows the party), `room` (a dungeon room, its monsters and the map),
-    `hud` (panels, wardrobe, title, banners), `party` (drawing the hamsters, shared).
+    `hud` (panels, wardrobe, title, banners), `party` (drawing the hamsters, shared), `fight` (drawing monsters, shots
+    and effects, shared by rooms and areas).
 - `hamster-rig.js`: the hamster rig (body parts, fur, worn gear, dyes, weapons), shared by the game and `rig.html`.
 - `rig.html`: dress-up test bench for the rig: fur, outfits, primary/accent dyes, weapons, facings.
   Both pages need a web server (`python3 -m http.server`) because they read the PNGs' pixels.
@@ -57,6 +58,9 @@ iPads with controllers, up to 4 players.
 - Everyone starts with 4 hearts and gets one more for each boss beaten (8 at most). Knights and Barbarians take less
   damage instead of having more hearts (`armor` in `CLASSES`).
 - Class is locked once you head into a dungeon; it unlocks when you're knocked out (swap while down) or back home after a wipe.
+- Day and night: 3 minutes of day, 1½ of night (`DAY`, `NIGHT` in `game.js`). At night about half the locals in the
+  meadow and each region (not the shopkeepers) turn into werewolves; beat one and they turn back, a bit confused, and
+  stay themselves until the next night. Everyone else changes back at dawn. Knocked out at night: you wake up at home.
 - Dungeon rooms have pits and stone blocks (`obstacles` in `dungeon.js`); boss and treasure rooms have a stepped dais.
 
 ## Saves

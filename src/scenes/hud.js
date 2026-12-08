@@ -104,6 +104,13 @@ export class Hud extends Phaser.Scene {
     this.overAgain = this.add.text(W / 2, 300, 'Press attack to wake up at home', big(24, '#ffffff')).setOrigin(.5);
   }
 
+  // Day or night: a sun, or a moon when it's dark.
+  skyIcon(o, x, y, g) {
+    if (g.darkness() < .5) {
+      o.fillStyle(0xffc93c, 1); for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4 + g.time * .3; o.fillCircle(x + Math.cos(a) * 13, y + Math.sin(a) * 13, 2.5); }
+      o.fillStyle(0xffd95a, 1); o.fillCircle(x, y, 8);
+    } else { o.fillStyle(0xf3efd8, 1); o.fillCircle(x, y, 10); o.fillStyle(0x0f0a16, 1); o.fillCircle(x + 5, y - 4, 9); }
+  }
   update() {
     const g = this.registry.get('game'); if (!g) return;
     updateMusic(this, g);
@@ -131,7 +138,7 @@ export class Hud extends Phaser.Scene {
       s.portrait.draw(ctx => R.draw(ctx, 0, 0, .15, {facing: 'front', fur: p.fur, gear: {...p.gear, weapon: null}, dye: p.dye, down: p.down}, g.time));
       s.name.setText(`P${i + 1} ${C.name}`);
       for (let k = 0; k < p.maxHp; k++) this.heart(x + 58 + k * 12, y + 25, Math.max(0, Math.min(1, p.hp - k)));
-      const frac = Math.max(0, Math.min(1, 1 - p.spT / C.spCd)), ready = frac >= 1;
+      const frac = Math.max(0, Math.min(1, 1 - p.spT / g.spCd(p))), ready = frac >= 1;
       o.fillStyle(0x2a2233, 1); o.fillRoundedRect(x + 54, y + 36, 128, 9, 4);
       if (frac > 0) { o.fillStyle(ready ? hex(C.color) : 0x6a6275, 1); o.fillRoundedRect(x + 54, y + 36, Math.max(8, 128 * frac), 9, 4); }
       s.sp.setText(ready ? C.special + ' ready' : C.special).setColor(ready ? '#ffffff' : '#b9b2c4');
@@ -150,6 +157,7 @@ export class Hud extends Phaser.Scene {
       o.fillStyle(0x0f0a16, .72); o.fillRoundedRect(812, 6, 140, 52, 10);
       o.fillStyle(0xf2b81f, 1); o.fillCircle(838, 32, 11); o.fillStyle(0xffd95a, 1); o.fillCircle(838, 32, 7);
       this.coinText.setText(String(g.coins));
+      this.skyIcon(o, 928, 32, g);
     }
     // banners and screens
     this.banner.setText(g.banner.t > 0 ? g.banner.text : '').setAlpha(Math.min(1, Math.max(0, g.banner.t * 2)));
