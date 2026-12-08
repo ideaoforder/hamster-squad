@@ -46,7 +46,8 @@ export const PROPS = {
   'magic-fruit': [48, 56, 24, 50, c => paintFruit(c, 'magic')],
   'health-potion': [48, 56, 24, 50, c => paintPotion(c, '#ff4d5e')], 'poison-potion': [48, 56, 24, 50, c => paintPotion(c, '#7ed957')],
   'strength-potion': [48, 56, 24, 50, c => paintPotion(c, '#ff9f2e')],
-  'shop-stall': [320, 250, 160, 226, paintStall],   // look: {beaten: [region ids]} lights its seals
+  'shop-stall': [320, 250, 160, 226, c => paintStall(c, 'SHOP', '#d23b3b')],
+  'smith-stall': [320, 250, 160, 226, c => { paintStall(c, 'UPGRADES', '#3f6fb5'); paintSmithGoods(c); }],   // look: {beaten: [region ids]} lights its seals
 };
 export const breakable = name => !!(PROPS[name] && PROPS[name][5]);
 
@@ -284,7 +285,7 @@ function paintPotion(ctx, liquid) {   // a round flask with a long neck and a co
   ctx.restore(); fillOnly(ctx, el(ctx, -5, -20, 2.5, 4), 'rgba(255,255,255,.8)');
   shape(ctx, rr(ctx, -6, -46, 12, 8, 2), '#a8703f', 2);
 }
-function paintStall(ctx) {           // Remy's stand: a counter of goods under a striped awning
+function paintStall(ctx, sign, stripe) {   // a stand: a counter under a striped awning, a sign on top
   shadow(ctx, 150, 22);
   for (const x of [-136, 130]) shape(ctx, rr(ctx, x - 3, -196, 9, 196, 2), '#8a5a32', 2.5);
   // the counter
@@ -294,11 +295,21 @@ function paintStall(ctx) {           // Remy's stand: a counter of goods under a
   // (the goods on the counter are props of their own: src/areas.js puts them there)
   // the awning, red and cream stripes with a scalloped edge
   ctx.save(); ctx.beginPath(); ctx.moveTo(-160, -170); ctx.lineTo(-140, -220); ctx.lineTo(140, -220); ctx.lineTo(160, -170); ctx.closePath(); ctx.clip();
-  for (let k = 0; k < 10; k++) { ctx.fillStyle = k % 2 ? '#fbe9c6' : '#d23b3b'; ctx.fillRect(-160 + k * 32, -222, 32, 56); }
+  for (let k = 0; k < 10; k++) { ctx.fillStyle = k % 2 ? '#fbe9c6' : stripe; ctx.fillRect(-160 + k * 32, -222, 32, 56); }
   ctx.restore();
   ctx.beginPath(); ctx.moveTo(-160, -170); ctx.lineTo(-140, -220); ctx.lineTo(140, -220); ctx.lineTo(160, -170); ctx.closePath(); ctx.strokeStyle = OUT; ctx.lineWidth = 3; ctx.stroke();
-  for (let k = 0; k < 10; k++) shape(ctx, () => { ctx.moveTo(-160 + k * 32, -170); ctx.arc(-144 + k * 32, -170, 16, Math.PI, 0, true); ctx.closePath(); }, k % 2 ? '#fbe9c6' : '#d23b3b', 2.5);
+  for (let k = 0; k < 10; k++) shape(ctx, () => { ctx.moveTo(-160 + k * 32, -170); ctx.arc(-144 + k * 32, -170, 16, Math.PI, 0, true); ctx.closePath(); }, k % 2 ? '#fbe9c6' : stripe, 2.5);
   // the sign
-  ctx.font = 'bold 18px system-ui, sans-serif'; shape(ctx, rr(ctx, -54, -248, 108, 30, 6), '#8a5230', 3);
-  ctx.fillStyle = '#fbe9c6'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('SHOP', 0, -233);
+  ctx.font = 'bold 18px system-ui, sans-serif'; const sw = ctx.measureText(sign).width + 36; shape(ctx, rr(ctx, -sw / 2, -248, sw, 30, 6), '#8a5230', 3);
+  ctx.fillStyle = '#fbe9c6'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(sign, 0, -233);
+}
+function paintSmithGoods(ctx) {      // Sprocket's counter: an anvil, a sword, a shield, a gear
+  shape(ctx, () => { ctx.moveTo(-130, -82); ctx.lineTo(-126, -96); ctx.lineTo(-90, -96); ctx.lineTo(-74, -104); ctx.lineTo(-70, -96); ctx.lineTo(-78, -90); ctx.lineTo(-96, -90); ctx.lineTo(-100, -82); ctx.closePath(); }, '#5b5d68', 2.5);
+  ctx.save(); ctx.translate(-40, -84); ctx.rotate(-.5);
+  shape(ctx, () => { ctx.moveTo(-3, 0); ctx.lineTo(-3, -34); ctx.lineTo(0, -40); ctx.lineTo(3, -34); ctx.lineTo(3, 0); ctx.closePath(); }, '#d9dde6', 2); shape(ctx, rr(ctx, -9, -2, 18, 4, 1), '#d4a72c', 2); shape(ctx, rr(ctx, -2, 2, 4, 9, 1), '#7a4e2c', 2);
+  ctx.restore();
+  shape(ctx, () => { ctx.moveTo(60, -112); ctx.lineTo(86, -112); ctx.lineTo(86, -96); ctx.quadraticCurveTo(84, -84, 73, -80); ctx.quadraticCurveTo(62, -84, 60, -96); ctx.closePath(); }, '#3f6fb5', 2.5);
+  line(ctx, [73, -110, 73, -84], '#d4a72c', 3);
+  for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; shape(ctx, rr(ctx, 118 + Math.cos(a) * 11 - 3, -96 + Math.sin(a) * 11 - 3, 6, 6, 1), '#a8aab4', 1.5); }
+  shape(ctx, el(ctx, 118, -96, 10, 10), '#a8aab4', 2); fillOnly(ctx, el(ctx, 118, -96, 4, 4), OUT);
 }

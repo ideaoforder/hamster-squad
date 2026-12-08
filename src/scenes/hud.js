@@ -4,8 +4,9 @@ import {W, H, CLASSES, ORDER, LOOKS, PCOL, FONT, hex} from '../config.js';
 import {LiveSprite, HamsterSprite} from '../actors.js';
 import {isTouch} from '../input.js';
 import {ROWS, ROW_LABEL, valueLabel, swatch} from '../wardrobe.js';
-import {ITEMS, STOCK, BAG, BUFFS} from '../shop.js';
+import {ITEMS, STOCK, BAG, BUFFS, UPGRADES, UP_IDS, UP_COST} from '../shop.js';
 import {propTexture} from '../props.js';
+import {updateMusic} from '../music.js';
 
 const big = (size, color) => ({fontFamily: FONT, fontSize: size + 'px', color, stroke: '#1a1222', strokeThickness: Math.round(size / 6)});
 const small = (size, color, bold = true) => ({fontFamily: 'system-ui, sans-serif', fontStyle: bold ? 'bold' : 'normal', fontSize: size + 'px', color});
@@ -76,7 +77,12 @@ export class Hud extends Phaser.Scene {
         foot: this.add.text(x + 112, y + 420, 'Attack: buy · Special: leave', small(11, '#b9b2c4')).setOrigin(.5, 0),
         bagLabel: this.add.text(x + 14, y + 398, 'Bag', small(11, '#b9b2c4')),
         bag: [0, 1, 2].map(k => icon('health-potion', x + 60 + k * 30, y + 418, 26))};
-      P.all = [P.head, P.coins, P.blurb, P.msg, P.foot, P.bagLabel, ...P.bag, ...rows.flatMap(r => [r.img, r.name, r.price])];
+      P.urows = UP_IDS.map((id, k) => ({id, name: this.add.text(x + 20, y + 80 + k * 76, UPGRADES[id].name, small(16, '#ffffff')),
+        lvl: this.add.text(x + 20, y + 102 + k * 76, '', small(12, '#b9b2c4')),
+        price: this.add.text(x + 210, y + 82 + k * 76, '', small(14, '#ffd23f')).setOrigin(1, 0)}));
+      P.shopOnly = [P.bagLabel, ...P.bag, ...rows.flatMap(r => [r.img, r.name, r.price])];
+      P.smithOnly = P.urows.flatMap(r => [r.name, r.lvl, r.price]);
+      P.all = [P.head, P.coins, P.blurb, P.msg, P.foot, ...P.shopOnly, ...P.smithOnly];
       return P;
     });
     // what each player carries (under their panel) and what's working on them
@@ -100,6 +106,7 @@ export class Hud extends Phaser.Scene {
 
   update() {
     const g = this.registry.get('game'); if (!g) return;
+    updateMusic(this, g);
     const o = this.gfx; o.clear();
     const R = window.HamsterRig;
     const dressing = g.players.filter(p => p.menu.open), dress = dressing.length > 0, title = g.state === 'title', over = g.state === 'over';
@@ -123,7 +130,7 @@ export class Hud extends Phaser.Scene {
       o.fillStyle(0xffffff, .08); o.fillRoundedRect(x + 6, y + 6, 40, 40, 8);
       s.portrait.draw(ctx => R.draw(ctx, 0, 0, .15, {facing: 'front', fur: p.fur, gear: {...p.gear, weapon: null}, dye: p.dye, down: p.down}, g.time));
       s.name.setText(`P${i + 1} ${C.name}`);
-      for (let k = 0; k < p.maxHp; k++) this.heart(x + 58 + k * 12, y + 25, k < p.hp);
+      for (let k = 0; k < p.maxHp; k++) this.heart(x + 58 + k * 12, y + 25, Math.max(0, Math.min(1, p.hp - k)));
       const frac = Math.max(0, Math.min(1, 1 - p.spT / C.spCd)), ready = frac >= 1;
       o.fillStyle(0x2a2233, 1); o.fillRoundedRect(x + 54, y + 36, 128, 9, 4);
       if (frac > 0) { o.fillStyle(ready ? hex(C.color) : 0x6a6275, 1); o.fillRoundedRect(x + 54, y + 36, Math.max(8, 128 * frac), 9, 4); }
@@ -163,10 +170,25 @@ export class Hud extends Phaser.Scene {
       const p = !title && g.players[i] && g.players[i].shop.open ? g.players[i] : null;
       for (const e of P.all) e.setVisible(!!p);
       if (!p) return;
-      const {x, y} = P, m = p.shop;
+      const {x, y} = P, m = p.shop, smith = m.kind === 'smith';
       o.fillStyle(0x221b2c, .96); o.fillRoundedRect(x, y, 224, 440, 14);
       o.lineStyle(3, hex(PCOL[i]), 1); o.strokeRoundedRect(x, y, 224, 440, 14);
       P.coins.setText('Coins: ' + g.coins);
+      P.head.setText(smith ? "Sprocket's Workshop" : "Remy's Shop").setFontSize(smith ? 18 : 22);
+      for (const e of P.shopOnly) e.setVisible(!smith); for (const e of P.smithOnly) e.setVisible(smith);
+      P.msg.setText(m.msgT > 0 ? m.msg : '').setColor(/Not enough|full|Fully/.test(m.msg) ? '#ff8a8a' : '#9effa0');
+      if (smith) {   // upgrades: three levels each, the dots show how far along you are
+        P.urows.forEach((r, k) => {
+          const lvl = (p.upgrades[r.id] || 0), sel = k === m.row, ry = y + 70 + k * 76;
+          if (sel) { o.fillStyle(hex(PCOL[i]), .3); o.fillRoundedRect(x + 6, ry, 212, 70, 9); }
+          r.lvl.setText(lvl ? UPGRADES[r.id].levels[lvl] : 'Not upgraded yet');
+          r.price.setText(lvl >= 3 ? 'MAX' : String(UP_COST[lvl])).setColor(lvl < 3 && g.coins < UP_COST[lvl] ? '#8d8496' : '#ffd23f');
+          for (let d = 0; d < 3; d++) { o.fillStyle(d < lvl ? 0xffd23f : 0x3b2f45, 1); o.fillCircle(x + 26 + d * 18, ry + 56, 6); }
+          if (lvl < 3) { o.fillStyle(0xf2b81f, 1); o.fillCircle(x + 196 - r.price.width, ry + 21, 5); }
+        });
+        P.blurb.setText(UPGRADES[UP_IDS[m.row]].blurb);
+        return;
+      }
       P.rows.forEach((r, k) => {
         const sel = k === m.row, ry = y + 64 + k * 34, cant = g.coins < ITEMS[r.id].price;
         if (sel) { o.fillStyle(hex(PCOL[i]), .3); o.fillRoundedRect(x + 6, ry, 212, 32, 7); }
@@ -174,7 +196,6 @@ export class Hud extends Phaser.Scene {
       });
       o.fillStyle(0xf2b81f, 1); P.rows.forEach((r, k) => o.fillCircle(x + 196 - r.price.width, y + 79 + k * 34, 5));
       P.blurb.setText(ITEMS[STOCK[m.row]].blurb);
-      P.msg.setText(m.msgT > 0 ? m.msg : '').setColor(m.msg.startsWith('Bought') ? '#9effa0' : '#ff8a8a');
       P.bag.forEach((im, k) => { const id = p.bag[k];
         o.fillStyle(0x2d2638, 1); o.fillRoundedRect(x + 47 + k * 30, y + 392, 26, 30, 6);
         if (id) { const t = propTexture(this, id); im.setTexture(t.key).setOrigin(t.ox, t.oy).setVisible(true); } else im.setVisible(false); });
@@ -242,8 +263,12 @@ export class Hud extends Phaser.Scene {
     o.fillStyle(0x2b1d16, 1); o.fillCircle(x, y - 5 * s, 1.6 * s);
   }
 
-  heart(x, y, full) {
-    const o = this.gfx; o.fillStyle(full ? 0xff4d5e : 0x3b2f45, 1);
+  // fill: 1 a whole heart, .5 a half (the left side), 0 empty
+  heart(x, y, fill) {
+    const o = this.gfx; o.fillStyle(0x3b2f45, 1);
     o.fillCircle(x - 2.5, y, 3); o.fillCircle(x + 2.5, y, 3); o.fillTriangle(x - 5.5, y + .5, x + 5.5, y + .5, x, y + 6);
+    if (fill <= 0) return;
+    o.fillStyle(0xff4d5e, 1); o.fillCircle(x - 2.5, y, 3); o.fillTriangle(x - 5.5, y + .5, x, y + .5, x, y + 6);
+    if (fill >= .75) { o.fillCircle(x + 2.5, y, 3); o.fillTriangle(x, y + .5, x + 5.5, y + .5, x, y + 6); }
   }
 }

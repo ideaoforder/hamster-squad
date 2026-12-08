@@ -28,7 +28,7 @@ function current(p, row) {
 }
 export function valueLabel(p, row) {
   const v = current(p, row);
-  if (row === 'class') return CLASSES[v].name;
+  if (row === 'class') return CLASSES[v].name + (p.classLocked ? ' (locked)' : '');
   if (R().SLOTS.includes(row)) return v ? cap(v) : 'None';
   if (row === 'fur') { const f = R().FUR_PRESETS.find(f => f[1] + f[2] === v); return f ? f[0] : 'Custom'; }
   if (row === 'primary' || row === 'accent') return v ? DYE_NAMES[v] || v : 'As drawn';
@@ -45,7 +45,8 @@ function change(p, row, dir) {
   const opts = options(row); if (!opts.length) return;
   const i = Math.max(0, opts.indexOf(current(p, row))), v = opts[(i + dir + opts.length) % opts.length];
   if (row === 'class') {   // a new class brings its own outfit and weapon; pieces can be swapped after
-    p.cls = v; p.gear = R().outfit(v); p.maxHp = p.hp = CLASSES[v].hp;
+    if (p.classLocked) return;   // only after being knocked out (Game.swapClass)
+    p.cls = v; p.gear = R().outfit(v);
   } else if (R().SLOTS.includes(row)) p.gear = {...p.gear, [row]: v};
   else if (row === 'fur') { const f = R().FUR_PRESETS.find(f => f[1] + f[2] === v); p.fur = [f[1], f[2]]; }
   else p.dye = {...p.dye, [row]: v};

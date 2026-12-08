@@ -6,7 +6,7 @@
 // Nothing here draws. Scenes read this state and turn it into sprites (src/scenes/room.js, hud.js).
 import {FL, FR, FT, FB, CLASSES, ORDER} from './config.js';
 import {REGIONS} from './regions.js';
-import {makeDungeon, roomSolids, etype, DIRS, OPP, LANE, TS, dungeonProgress, applyProgress} from './dungeon.js';
+import {makeDungeon, roomSolids, roomPits, etype, DIRS, OPP, LANE, TS, dungeonProgress, applyProgress} from './dungeon.js';
 import {read, deviceIds, wantsJoin, touch, pausePressed} from './input.js';
 import {stepWardrobe, newMenu, lookFor, saveLooks} from './wardrobe.js';
 import {AREAS, buildWorld} from './areas.js';
@@ -33,8 +33,18 @@ export class Game {
     this.progress = load('dungeon-hamsters-progress', {});   // each dungeon's rooms, doors, keys and chests
   }
   // Coins and what's in everyone's bag, kept between visits.
-  saveStuff() { save('dungeon-hamsters-coins', this.coins); const b = load('dungeon-hamsters-bags', []); for (const p of this.players) b[p.slot] = p.bag; save('dungeon-hamsters-bags', b); }
+  saveStuff() {
+    save('dungeon-hamsters-coins', this.coins);
+    const b = load('dungeon-hamsters-bags', []), u = load('dungeon-hamsters-upgrades', []);
+    for (const p of this.players) { b[p.slot] = p.bag; u[p.slot] = p.upgrades; }
+    save('dungeon-hamsters-bags', b); save('dungeon-hamsters-upgrades', u);
+  }
   busy(p) { return p.menu.open || p.shop.open; }   // in the wardrobe or the shop: not walking about
+  // Hearts: everyone starts with 4 and gains one for each boss beaten, up to 8.
+  maxHearts() { return Math.min(8, 4 + Object.keys(REGIONS).filter(id => this.beaten.includes(id)).length); }
+  // Upgrades bought at the workshop, per player: weapon (damage), armor (less damage taken), special (recharges faster).
+  up(p, k) { return (p.upgrades && p.upgrades[k]) || 0; }
+  spCd(p) { return CLASSES[p.cls].spCd * [1, .85, .7, .55][this.up(p, 'special')]; }
   allBossesBeaten() { return Object.keys(REGIONS).every(id => this.beaten.includes(id)); }
   // Remember what's been done in this dungeon (not the Shifting Cave, which is new every time).
   saveProgress() {
@@ -44,7 +54,7 @@ export class Game {
   // Start over in a new world (held from the pause screen). Outfits are kept; beaten bosses are not.
   newWorld() {
     save('dungeon-hamsters-world', Math.floor(Math.random() * 1e9) + 1); save('dungeon-hamsters-beaten', []); save('dungeon-hamsters-progress', {});
-    save('dungeon-hamsters-coins', 0); save('dungeon-hamsters-bags', []);
+    save('dungeon-hamsters-coins', 0); save('dungeon-hamsters-bags', []); save('dungeon-hamsters-upgrades', []);
     this.wantNewWorld = true;   // the HUD reloads the page
   }
 
@@ -58,23 +68,28 @@ export class Game {
   // ---------- players ----------
   joinPlayer(dev) {
     const P = this.players; if (P.length >= 4) return;
-    const slot = P.length, look = lookFor(slot), C = CLASSES[look.cls], sp = this.spawnPoint(slot);
+    const slot = P.length, look = lookFor(slot), sp = this.spawnPoint(slot), hearts = this.maxHearts();
     const bags = load('dungeon-hamsters-bags', []);
     P.push({dev, slot, ...JSON.parse(JSON.stringify(look)), menu: newMenu(), shop: newShop(), bag: (bags[slot] || []).filter(id => ITEMS[id]), buffs: {}, actName: null, actT: 0,
-      x: sp[0], y: sp[1], r: 16, hp: C.hp, maxHp: C.hp, face: Math.PI / 2, atkT: 0, spT: 0, inv: 1, down: false, revive: 0,
+      upgrades: load('dungeon-hamsters-upgrades', [])[slot] || {}, classLocked: false,
+      x: sp[0], y: sp[1], r: 16, hp: hearts, maxHp: hearts, face: Math.PI / 2, atkT: 0, spT: 0, inv: 1, down: false, revive: 0,
       spin: 0, spinTick: 0, ram: 0, rdx: 0, rdy: 0, hitSet: null, walk: 0, moving: false,
       prev: {atk: true, sp: true, swap: true, item: true}, atkEdge: false});
     this.poof(sp[0], sp[1]);
     if (this.state === 'title') { this.state = 'town'; this.banner = {text: 'Welcome home!', t: 2.2}; }
   }
+  // Changing class: only after you've been knocked out (while you're down, or back home after), or before
+  // your first trip into a dungeon.
   swapClass(p) {
+    if (p.classLocked && !p.down) { if (!(p.lockNagT > this.time)) { p.lockNagT = this.time + 2;
+      const t = 'Change class after you get knocked out'; this.state === 'town' ? this.banner = {text: t, t: 1.8} : this.floatText(p.x, p.y - 80, t, '#ffffff'); } return; }
     const taken = this.players.filter(q => q !== p).map(q => q.cls), i = ORDER.indexOf(p.cls);
     for (let k = 1; k < 4; k++) {
       const c = ORDER[(i + k) % 4];
       if (!taken.includes(c)) {
         const R = window.HamsterRig, matched = R.SLOTS.every(sl => (p.gear[sl] || null) === (R.outfit(p.cls)[sl] || null));
         p.gear = matched ? R.outfit(c) : {...p.gear, weapon: R.CLASS_WEAPON[c]};   // a mixed outfit stays; only the weapon changes
-        const f = p.hp / p.maxHp; p.cls = c; p.maxHp = CLASSES[c].hp; p.hp = Math.max(1, Math.round(f * p.maxHp));
+        p.cls = c;
         p.spT = 0; p.spin = 0; p.ram = 0; this.poof(p.x, p.y); return;
       }
     }
@@ -90,7 +105,9 @@ export class Game {
     this.area = to; this.enemies = []; this.projs = []; this.drops = []; this.fx = []; this.queue = []; this.speech = null; this.saveStuff();
     for (const p of this.players) {
       const C = CLASSES[p.cls];
-      Object.assign(p, {hp: C.hp, maxHp: C.hp, down: false, revive: 0, inv: 1, spin: 0, ram: 0, actName: null, prev: {atk: true, sp: true, swap: true}});
+      const wasDown = p.down || this.state === 'over', hearts = this.maxHearts();
+      if (to === 'dungeon') p.classLocked = true; else if (wasDown) p.classLocked = false;
+      Object.assign(p, {hp: hearts, maxHp: hearts, down: false, revive: 0, inv: 1, spin: 0, ram: 0, actName: null, prev: {atk: true, sp: true, swap: true}});
       p.menu.open = false; p.shop.open = false; p.buffs = {};
     }
     if (to === 'dungeon') {   // entry: the region whose dungeon this is
@@ -113,7 +130,7 @@ export class Game {
     for (const c of this.drops) if (!c.heart) this.coins++;   // coins left on the floor come along
     this.room = room; this.roomSeq++;
     this.enemies = []; this.projs = []; this.drops = []; this.fx = []; this.queue = [];
-    this.solids = roomSolids(room);
+    this.solids = roomSolids(room); this.pits = roomPits(room);
     this.portal = room.kind === 'boss' && room.cleared ? {x: 480, y: 300} : null;   // the way home, once the boss is beaten
     if (!room.visited) { room.visited = true; this.saveProgress(); }
     const mid = {up: [480, FT + 40], down: [480, FB - 30], left: [FL + 40, 300], right: [FR - 40, 300]}[side];
@@ -135,7 +152,7 @@ export class Game {
     if (etype(type).boss) return [480, 230];
     for (let k = 0; k < 60; k++) {
       const x = TS * (1.5 + Math.floor(Math.random() * 18)), y = TS * (3 + Math.floor(Math.random() * 7)) + 30;
-      if (this.solids.some(s => x > s.x - 20 && x < s.x + s.w + 20 && y > s.y - 20 && y < s.y + s.h + 30)) continue;
+      if (this.solids.concat(this.pits).some(s => x > s.x - 20 && x < s.x + s.w + 20 && y > s.y - 20 && y < s.y + s.h + 30)) continue;
       if (this.players.some(p => Math.hypot(p.x - x, p.y - y) < 230)) continue;
       return [x, y];
     }
@@ -150,7 +167,13 @@ export class Game {
     if (r.kind === 'boss') {
       this.portal = {x: 480, y: 300};
       if (this.dungeon.region === 'final' && !this.beaten.includes('final')) { this.beaten.push('final'); save('dungeon-hamsters-beaten', this.beaten); }
-      if (REGIONS[this.dungeon.region] && !this.beaten.includes(this.dungeon.region)) { this.beaten.push(this.dungeon.region); save('dungeon-hamsters-beaten', this.beaten); }
+      if (REGIONS[this.dungeon.region] && !this.beaten.includes(this.dungeon.region)) {
+        const before = this.maxHearts(); this.beaten.push(this.dungeon.region); save('dungeon-hamsters-beaten', this.beaten);
+        if (this.maxHearts() > before) {   // a boss beaten: everyone gets another heart
+          for (const p of this.players) { p.maxHp = this.maxHearts(); p.hp = p.maxHp; }
+          this.floatText(480, 230, 'Everyone gets another heart!', '#ff8a9a');
+        }
+      }
       this.sparks(480, 280, 30, '#ffe066'); this.shake(5);
     }
   }
@@ -196,7 +219,7 @@ export class Game {
       collide(p, A);
       p.near = A.interact.find(i => Math.hypot(i.x - p.x, i.y - p.y) < i.r) || null;
       if (p.near && p.atkEdge && p.near.kind === 'wardrobe') { p.menu = {...newMenu(), open: true}; p.actName = null; }
-      if (p.near && p.atkEdge && p.near.kind === 'shop') { p.shop = {...newShop(), open: true}; p.actName = null; }
+      if (p.near && p.atkEdge && (p.near.kind === 'shop' || p.near.kind === 'smith')) { p.shop = {...newShop(p.near.kind), open: true}; p.actName = null; }
       if (p.near && p.atkEdge && p.near.kind === 'talk') {   // talking: each press, their next line
         const n = p.near.npc, again = this.speech && this.speech.npc === n;
         this.speech = {npc: n, i: again ? (this.speech.i + 1) % n.lines.length : 0, t: 6, by: p};
@@ -233,6 +256,7 @@ export class Game {
     if (e.dead || e.spawn > 0) return;
     const by = this.attacker;
     if (by && by.buffs['strength-potion']) dmg *= 2;
+    if (by) dmg *= [1, 1.25, 1.5, 2][this.up(by, 'weapon')];
     e.hp -= dmg; e.flash = .12;
     const T = etype(e.type), dx = e.x - sx, dy = e.y - sy, d = Math.hypot(dx, dy) || 1;
     e.kx += dx / d * kb / T.mass; e.ky += dy / d * kb / T.mass;
@@ -271,10 +295,12 @@ export class Game {
   }
   hurtPlayer(p, dmg) {
     if (p.inv > 0 || p.down || this.state !== 'play' || p.buffs['balloon-fruit']) return;
+    // armour: the class's, then each workshop level; what's left is rounded to half hearts (at least half)
+    dmg = Math.max(.5, Math.round(dmg * CLASSES[p.cls].armor * Math.pow(.8, this.up(p, 'armor')) * 2) / 2);
     p.hp -= dmg; p.inv = 1; p.actName = 'hurt'; p.actT = 0; this.shake(3);
-    this.floatText(p.x, p.y - 60, '-' + dmg, '#ff6b6b'); this.sparks(p.x, p.y - 20, 6, '#ff9b9b');
+    this.floatText(p.x, p.y - 60, dmg === .5 ? '-½' : '-' + (dmg % 1 ? Math.floor(dmg) + '½' : dmg), '#ff6b6b'); this.sparks(p.x, p.y - 20, 6, '#ff9b9b');
     if (p.hp <= 0) {
-      p.hp = 0; p.down = true; p.spin = 0; p.ram = 0;
+      p.hp = 0; p.down = true; p.spin = 0; p.ram = 0; p.classLocked = false;   // knocked out: free to change class
       if (this.players.every(q => q.down)) { this.state = 'over'; this.endT = 0; this.banner = {text: '', t: 0}; }
     }
   }
@@ -306,9 +332,9 @@ export class Game {
     if (p.buffs['magic-fruit']) p.spT = Math.min(p.spT, 0);   // the Magic Fruit: special always ready
     if (itemEdge && !p.down) this.useItem(p, combat);
     if (p.actName) { p.actT += dt; if (p.actT > (p.actName === 'attack' ? .3 : .45)) p.actName = null; }
+    if (swEdge) this.swapClass(p);   // (works while you're down: that's when you may change class)
     if (p.down) return;
     this.attacker = p;   // whose hits these are (strength, the Red Moon Fruit)
-    if (swEdge) this.swapClass(p);
     let mx = inp.mx, my = inp.my; const m = Math.hypot(mx, my); if (m > 1) { mx /= m; my /= m; }
     p.moving = m > .1; if (p.moving) { p.face = Math.atan2(my, mx); p.walk += dt * 12; }
     if (!combat) {   // calm areas: walk, swing for fun, swap class
@@ -323,7 +349,7 @@ export class Game {
     } else { const sp = C.speed * (p.spin > 0 ? .6 : 1) * (p.buffs['balloon-fruit'] ? 1.25 : 1); p.x += mx * sp * dt; p.y += my * sp * dt; }
     if (p.spin > 0) { p.spin -= dt; p.spinTick -= dt; if (p.spinTick <= 0) { p.spinTick = .14; this.hitCircle(p.x, p.y, 74, 1, 240); } }
     if (inp.atk && p.atkT <= 0 && p.ram <= 0 && p.spin <= 0) { p.atkT = C.atkCd; this.attack(p); }
-    if (spEdge && p.spT <= 0 && p.ram <= 0) { p.spT = C.spCd; this.special(p); }
+    if (spEdge && p.spT <= 0 && p.ram <= 0) { p.spT = this.spCd(p); this.special(p); }
     this.attacker = null;
   }
   // Use the first thing in a player's bag (src/shop.js). Some only make sense in a dungeon.
@@ -463,22 +489,23 @@ export class Game {
     }
     if (T.touch) for (const p of this.players) if (!p.down && Math.hypot(p.x - e.x, p.y - e.y) < p.r + e.r - 2) this.hurtPlayer(p, T.touch);
   }
-  // Keep someone on the room's floor and out of its props. Hamsters may step into an open doorway.
+  // Keep someone on the room's floor and out of its props. Hamsters may step into an open doorway (only
+  // when lined up with it: no sliding sideways into one from along the wall).
   confine(o, player) {
     const r = this.room, fly = !player && etype(o.type).fly;
+    const open = d => player && r.doors[d] && r.doors[d] !== 'lock' && r.doors[d] !== 'boss' && (r.cleared || r.doors[d] === 'exit');
+    const [ux0, ux1] = LANE.up, [ly0, ly1] = LANE.left, m = o.r * .6;
     let x0 = FL + o.r, x1 = FR - o.r, y0 = FT + 8, y1 = FB - 4;
-    if (player) for (const d of Object.keys(r.doors)) {
-      if (!r.cleared && r.doors[d] !== 'exit') break;
-      if (r.doors[d] === 'lock' || r.doors[d] === 'boss') continue;
-      const [a, b] = LANE[d];
-      if ((d === 'up' || d === 'down') && o.x > a + 4 && o.x < b - 4) { if (d === 'up') y0 = FT - 60; else y1 = FB + 60; }
-      if ((d === 'left' || d === 'right') && o.y > a + 4 && o.y < b + 10) { if (d === 'left') x0 = FL - 60; else x1 = FR + 60; }
+    if (o.y < FT + 8 && open('up') && o.x > ux0 && o.x < ux1) { y0 = FT - 60; x0 = ux0 + m; x1 = ux1 - m; }          // in the top doorway
+    else if (o.y > FB - 4 && open('down') && o.x > ux0 && o.x < ux1) { y1 = FB + 60; x0 = ux0 + m; x1 = ux1 - m; }   // the bottom one
+    else if (o.x < FL + o.r && open('left') && o.y > ly0 && o.y < ly1 + 10) { x0 = FL - 60; y0 = ly0 + 8; y1 = ly1 + 6; }
+    else if (o.x > FR - o.r && open('right') && o.y > ly0 && o.y < ly1 + 10) { x1 = FR + 60; y0 = ly0 + 8; y1 = ly1 + 6; }
+    else {   // on the floor: lined up with an open doorway, you can step into it
+      if (o.x > ux0 + m && o.x < ux1 - m) { if (open('up')) y0 = FT - 60; if (open('down')) y1 = FB + 60; }
+      if (o.y > ly0 + 8 && o.y < ly1 + 6) { if (open('left')) x0 = FL - 60; if (open('right')) x1 = FR + 60; }
     }
-    // inside a doorway: keep within its sides
-    if (o.y < FT + 8 || o.y > FB - 4) { const [a, b] = LANE.up; o.x = clamp(o.x, a + o.r * .6, b - o.r * .6); }
-    else if (o.x < FL + o.r || o.x > FR - o.r) { const [a, b] = LANE.left; o.y = clamp(o.y, a + 8, b + 6); }
     o.x = clamp(o.x, x0, x1); o.y = clamp(o.y, y0, y1);
-    if (!fly) boxes(o, this.solids);
+    if (!fly) boxes(o, this.solids.concat(this.pits || []));   // walkers stay out of pits too
   }
   separate() {
     const b = this.players.filter(p => !p.down).concat(this.enemies.filter(e => e.spawn <= 0));
@@ -508,7 +535,7 @@ export class Game {
     if (this.state === 'title') return;
     // the wardrobe: players dressing up don't move; closing it saves their look
     const closed = stepWardrobe(this.players.filter(p => p.menu.open), dt);
-    if (closed.length) { saveLooks(this.players); for (const p of closed) { p.prev = {atk: true, sp: true, swap: true}; if (this.state === 'town') p.hp = p.maxHp = CLASSES[p.cls].hp; } }
+    if (closed.length) { saveLooks(this.players); for (const p of closed) { p.prev = {atk: true, sp: true, swap: true}; if (this.state === 'town') p.hp = p.maxHp = this.maxHearts(); } }
     const left = stepShop(this, this.players.filter(p => p.shop.open), dt);
     for (const p of left) p.prev = {atk: true, sp: true, swap: true, item: true};
     if (this.state === 'town') { this.updateTown(dt); return; }
@@ -518,7 +545,7 @@ export class Game {
       if (!p.down) continue;
       const helper = this.players.some(q => !q.down && Math.hypot(q.x - p.x, q.y - p.y) < 52);
       p.revive = helper ? p.revive + dt : Math.max(0, p.revive - dt);
-      if (p.revive >= 1.5) { p.down = false; p.revive = 0; p.hp = Math.ceil(p.maxHp / 2); p.inv = 1.5; this.sparks(p.x, p.y - 20, 14, '#9effa0'); this.floatText(p.x, p.y - 64, 'Revived!', '#9effa0'); }
+      if (p.revive >= 1.5) { p.down = false; p.revive = 0; p.hp = Math.ceil(p.maxHp / 2); p.classLocked = true; p.inv = 1.5; this.sparks(p.x, p.y - 20, 14, '#9effa0'); this.floatText(p.x, p.y - 64, 'Revived!', '#9effa0'); }
     }
     const room = this.room;
     if (this.state === 'play' && !room.cleared) {

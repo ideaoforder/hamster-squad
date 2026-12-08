@@ -35,6 +35,7 @@ export function paintRoom(ctx, room, open, st) {
     else fillOnly(ctx, el(ctx, x, y, 10 + r() * 8, 4 + r() * 3), shade(st.grout, .1));
   }
   floorTouches(ctx, r, st);
+  paintObstacles(ctx, room, st);
   // shade under the top wall and along the sides
   let g = ctx.createLinearGradient(0, FT, 0, FT + 56); g.addColorStop(0, 'rgba(10,5,10,.45)'); g.addColorStop(1, 'rgba(10,5,10,0)');
   ctx.fillStyle = g; ctx.fillRect(0, FT - 30, W, 86);
@@ -113,6 +114,39 @@ export function paintRoom(ctx, room, open, st) {
     fillOnly(ctx, () => { ctx.moveTo(x - 4, y - 4); ctx.quadraticCurveTo(x - 4, y - 14, x, y - 20); ctx.quadraticCurveTo(x + 4, y - 14, x + 4, y - 4); ctx.closePath(); }, '#ffe066');
   }
   wallTouches(ctx, r, st, capH);
+}
+
+// Pits (dark holes with a stone lip), stone blocks, and a raised dais with steps.
+function paintObstacles(ctx, room, st) {
+  const [face, faceDk, cap, hi] = st.wall, obs = room.obstacles || [];
+  const is = (c, r, k) => obs.some(o => o.c === c && o.r === r && o.kind === k);
+  if (room.dais) {   // a platform a step up, with stairs in the middle of its front
+    const {c0, c1, r0, r1} = room.dais, x = c0 * TS, y = r0 * TS, w = (c1 - c0 + 1) * TS, h = (r1 - r0 + 1) * TS;
+    shape(ctx, rr(ctx, x, y - 6, w, h, 6), shade(st.floor[0], .08));
+    for (let k = 0; k < (c1 - c0 + 1) * (r1 - r0 + 1); k++) { const cx = x + (k % (c1 - c0 + 1)) * TS, cy = y - 6 + Math.floor(k / (c1 - c0 + 1)) * TS; fillOnly(ctx, rr(ctx, cx + 4, cy + 4, TS - 8, TS - 8, 5), shade(st.floor[k % st.floor.length], .1)); }
+    shape(ctx, () => ctx.rect(x, y + h - 6, w, 14), faceDk);
+    const sx = x + w / 2 - 40; for (let k = 0; k < 3; k++) shape(ctx, rr(ctx, sx - k * 6, y + h - 6 + k * 6, 80 + k * 12, 8, 2), shade(face, .1 - k * .05), 2);
+  }
+  for (const o of obs) {
+    const x = o.c * TS, y = o.r * TS;
+    if (o.kind === 'pit') {
+      fillOnly(ctx, () => ctx.rect(x, y, TS, TS), '#0b070d');
+      if (!is(o.c, o.r - 1, 'pit')) {   // the far wall of the hole, lit from above
+        const g = ctx.createLinearGradient(0, y, 0, y + 20); g.addColorStop(0, faceDk); g.addColorStop(1, '#0b070d');
+        ctx.fillStyle = g; ctx.fillRect(x, y, TS, 20);
+      }
+      const edge = (x0, y0, x1, y1) => line(ctx, [x0, y0, x1, y1], OUT, 3.5);
+      if (!is(o.c, o.r - 1, 'pit')) { edge(x, y, x + TS, y); fillOnly(ctx, () => ctx.rect(x, y - 4, TS, 4), hi); }
+      if (!is(o.c, o.r + 1, 'pit')) { edge(x, y + TS, x + TS, y + TS); fillOnly(ctx, () => ctx.rect(x, y + TS, TS, 3), shade(st.floor[0], -.15)); }
+      if (!is(o.c - 1, o.r, 'pit')) edge(x, y, x, y + TS);
+      if (!is(o.c + 1, o.r, 'pit')) edge(x + TS, y, x + TS, y + TS);
+    } else {   // a stone block: a top you see from above and a front face below it
+      shape(ctx, rr(ctx, x + 1, y + 30, TS - 2, 18, 4), faceDk, 3);
+      shape(ctx, rr(ctx, x + 1, y - 4, TS - 2, 38, 5), face, 3);
+      fillOnly(ctx, rr(ctx, x + 6, y + 1, TS - 12, 5, 2), hi);
+      line(ctx, [x + 10, y + 16, x + 22, y + 22], shade(face, -.15), 2);
+    }
+  }
 }
 
 // A big gold padlock (a small-key door) and the boss door's mark.

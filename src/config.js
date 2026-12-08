@@ -6,10 +6,12 @@ export const HS = .18;                               // hamster rig scale: the b
 export const RES = 2;                                // live textures (hamsters) are drawn at 2x for crisp edges
 
 export const CLASSES = {
-  knight: {name: 'Knight', hp: 6, speed: 175, atkCd: .32, spCd: 4, color: '#d23b3b', special: 'Spin'},
-  sorcerer: {name: 'Sorcerer', hp: 4, speed: 150, atkCd: .55, spCd: 10, color: '#8a4fd6', special: 'Fire Circle'},
-  archer: {name: 'Archer', hp: 4, speed: 180, atkCd: .30, spCd: 4, color: '#3f9a4a', special: 'Arrow Barrage'},
-  barbarian: {name: 'Barbarian', hp: 8, speed: 130, atkCd: .80, spCd: 10, color: '#d9782b', special: 'Ram'},
+  // Everyone has the same hearts (4, plus one per boss beaten: Game.maxHearts). armor: how much of a hit gets
+  // through (the fighters up close take less); hits are rounded to half hearts.
+  knight: {name: 'Knight', armor: .7, speed: 175, atkCd: .32, spCd: 4, color: '#d23b3b', special: 'Spin'},
+  sorcerer: {name: 'Sorcerer', armor: 1, speed: 150, atkCd: .55, spCd: 10, color: '#8a4fd6', special: 'Fire Circle'},
+  archer: {name: 'Archer', armor: 1, speed: 180, atkCd: .30, spCd: 4, color: '#3f9a4a', special: 'Arrow Barrage'},
+  barbarian: {name: 'Barbarian', armor: .5, speed: 130, atkCd: .80, spCd: 10, color: '#d9782b', special: 'Ram'},
 };
 export const ORDER = ['knight', 'sorcerer', 'archer', 'barbarian'];
 export const PCOL = ['#ff5a5a', '#4aa3ff', '#ffd23f', '#5ee06a'];   // player tag colours

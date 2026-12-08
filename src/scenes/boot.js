@@ -3,6 +3,7 @@
 import {W, H, ETYPES} from '../config.js';
 import {VILLAGERS} from '../villagers.js';
 import {loadPropFiles} from '../props.js';
+import {loadMusic} from '../music.js';
 import {Game} from '../game.js';
 import {bake, paintCoin, paintArrow, paintOrb} from '../paint.js';
 
@@ -17,6 +18,7 @@ export class Boot extends Phaser.Scene {
     for (const T of Object.values(ETYPES)) four('assets/monsters/', T.art);
     for (const v of VILLAGERS) four('assets/villagers/', v.who);
     loadPropFiles(this);   // drawn prop pictures, where there are any (src/props.js)
+    loadMusic(this);       // music, where there is any (src/music.js)
   }
 
   create() {

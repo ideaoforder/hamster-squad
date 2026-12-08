@@ -80,7 +80,10 @@ export function makeDungeon(seed, region) {
   for (const r of all) {
     r.depth = depth.get(r); r.seed = Math.floor(R() * 1e9);   // for drawing it
     r.props = r.kind === 'start' ? layout(R, 'statues') : r.kind === 'boss' ? layout(R, 'statues4') : layout(R, pick(['barrels', 'graves', 'statues', 'statues4', 'mixed', 'pots', 'barrels', 'empty']));
-    r.decor = decor(R, r.props);
+    r.obstacles = r.kind === 'start' ? [] : obstacles(R, r);
+    r.decor = decor(R, r.props.concat(r.obstacles));
+    if (r.kind === 'boss') r.dais = {c0: 6, c1: 13, r0: 2, r1: 3};          // a raised platform with steps, at the back
+    if (r.kind === 'treasure' || r.reward === 'bigkey') r.dais = {c0: 8, c1: 11, r0: 5, r1: 5};
     // near the entrance, the first two monsters; deeper in, the third (the big one, one per room) too
     r.pool = look.monsters.slice(0, r.depth >= 3 ? 3 : 2);
     const quiet = r.kind === 'fight' && !r.reward && R() < .15;   // a breather now and then
@@ -155,6 +158,34 @@ function layout(R, name) {
   return out;
 }
 // Scuffs and pebbles on the floor (not solid).
+// Pits and stone blocks: a few clusters, sometimes mirrored, never in a doorway's path or the middle,
+// and the room must still join up (every doorway reachable from every other, and the middle).
+const KEEP = new Set(['9,2', '10,2', '9,9', '10,9', '1,5', '1,6', '18,5', '18,6']);
+for (let c = 8; c <= 11; c++) for (let r = 4; r <= 7; r++) KEEP.add(c + ',' + r);
+function obstacles(R, room) {
+  if (room.kind === 'boss' ? R() < .6 : R() < .2) return [];
+  const taken = new Set(room.props.map(p => p.c + ',' + p.r));
+  for (let tries = 0; tries < 40; tries++) {
+    const out = new Map(), kind = R() < .55 ? 'pit' : 'block', mirror = R() < .6, n = 1 + Math.floor(R() * 3);
+    for (let k = 0; k < n; k++) {
+      const w = 1 + Math.floor(R() * 4), h = 1 + Math.floor(R() * 3), c0 = 1 + Math.floor(R() * (18 - w)), r0 = 2 + Math.floor(R() * (8 - h)), kk = R() < .75 ? kind : (kind === 'pit' ? 'block' : 'pit');
+      for (let c = c0; c < c0 + w; c++) for (let r = r0; r < r0 + h; r++) {
+        out.set(c + ',' + r, kk);
+        if (mirror) out.set((COLS - 1 - c) + ',' + r, kk);
+      }
+    }
+    if ([...out.keys()].some(k => KEEP.has(k) || taken.has(k))) continue;
+    // does it still join up?
+    const blocked = new Set([...out.keys(), ...taken]), start = '9,5', seen = new Set([start]), q = [start];
+    while (q.length) { const [c, r] = q.shift().split(',').map(Number);
+      for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const c2 = c + dc, r2 = r + dr, k = c2 + ',' + r2;
+        if (c2 < 1 || c2 > 18 || r2 < 2 || r2 > 9 || blocked.has(k) || seen.has(k)) continue; seen.add(k); q.push(k); } }
+    const free = 18 * 8 - blocked.size;
+    if ([...KEEP].every(k => seen.has(k)) && seen.size >= free - 2 && out.size <= 30) return [...out].map(([k, kind]) => { const [c, r] = k.split(',').map(Number); return {c, r, kind}; });
+  }
+  return [];
+}
+
 function decor(R, props) {
   const out = [], taken = new Set(props.map(p => p.c + ',' + p.r));
   for (let r = 3; r <= 9; r++) for (let c = 1; c <= 18; c++) {
@@ -165,8 +196,13 @@ function decor(R, props) {
 }
 
 // Solid boxes: the props (until smashed), plus the chest once it's there.
+// Pits: walkers keep out of them (flyers and arrows go over). Slightly smaller than their tiles, so edges are kind.
+export function roomPits(room) {
+  return (room.obstacles || []).filter(o => o.kind === 'pit').map(o => ({x: o.c * TS + 6, y: o.r * TS + 8, w: TS - 12, h: TS - 12}));
+}
 export function roomSolids(room) {
-  const s = room.props.filter(p => !p.broken).map(p => ({x: p.c * TS + 4, y: p.r * TS + 10, w: TS - 8, h: TS - 14}));
+  const s = room.props.filter(p => !p.broken).map(p => ({x: p.c * TS + 4, y: p.r * TS + 10, w: TS - 8, h: TS - 14}))
+    .concat((room.obstacles || []).filter(o => o.kind === 'block').map(o => ({x: o.c * TS, y: o.r * TS + 4, w: TS, h: TS - 4})));
   if (room.chest && room.chestShown) { const w = room.chest.big ? 60 : 44; s.push({x: room.chest.x - w / 2, y: room.chest.y - 30, w, h: 30}); }
   return s;
 }

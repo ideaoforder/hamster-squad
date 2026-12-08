@@ -20,6 +20,11 @@ iPads with controllers, up to 4 players.
   - `areas.js`: places as data: the hamster house (from `art/sketches/`), the meadow, and the four regions, generated from seeds.
   - `shop.js`: Remy's shop in the meadow: what it sells (fruit and potions from `art/sketches/items.jpg`), prices,
     and the shop menu. Each player carries up to 3 items; the item button uses the first. Effects are in `Game.useItem`.
+    Sprocket's workshop next door sells upgrades (`UPGRADES`): weapon (more damage), armor (less damage taken) and
+    special (shorter cooldown), three levels each, kept per player slot.
+  - `music.js`: background music. Drop mp3s in `assets/music/` and list their names in `MUSIC_FILES`; tracks are
+    picked by place (`title`, `house`, `meadow`, `frost`/`ruins`/`town`/`sands`, `dungeon` or `dungeon-<region>`,
+    `boss` or `boss-<region>`, `final`, `final-boss`), falling back to the plainer name, and crossfade.
   - `villagers.js`: the locals (who, where, their name and what they say). Walk up and press attack to talk.
   - `regions.js`: the four regions around the meadow (Frostwood, Old Ruins, Red Moon Town, Sunscorch Ruins): their colours,
     monsters, boss and dungeon tint. Each boss rules one region; its dungeon is at the region's far end.
@@ -45,10 +50,17 @@ iPads with controllers, up to 4 players.
   (front, back, left, right) into four pictures: monsters into `assets/monsters/` (`art` in `ETYPES`), villagers into
   `assets/villagers/`.
 
+## Rules of thumb
+
+- Everyone starts with 4 hearts and gets one more for each boss beaten (8 at most). Knights and Barbarians take less
+  damage instead of having more hearts (`armor` in `CLASSES`).
+- Class is locked once you head into a dungeon; it unlocks when you're knocked out (swap while down) or back home after a wipe.
+- Dungeon rooms have pits and stone blocks (`obstacles` in `dungeon.js`); boss and treasure rooms have a stepped dais.
+
 ## Saves
 
 The browser keeps the world's seed (`dungeon-hamsters-world`), which bosses are beaten, each dungeon's progress
-(rooms cleared, doors unlocked, keys, chests, smashed pots: `dungeon-hamsters-progress`), each player's outfit, coins, and what's in each bag.
+(rooms cleared, doors unlocked, keys, chests, smashed pots: `dungeon-hamsters-progress`), each player's outfit, coins, upgrades, and what's in each bag.
 The Last Dungeon's gate in the meadow opens once all four bosses are beaten; at its heart they all come back, one
 after another.
 Pause and hold special to start a new world (outfits are kept; everything else starts over).

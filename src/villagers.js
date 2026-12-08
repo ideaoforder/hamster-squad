@@ -1,6 +1,6 @@
 // The locals: who lives where, and what they say. Their pictures are assets/villagers/<who>-<facing>.png,
 // cut from ChatGPT turnarounds by tools/cut_turnaround.py. Walk up and press attack to talk; press again
-// for their next line. at: 'shop' puts someone behind the shop's counter instead of by a path. Names and lines are placeholders: rewrite them freely.
+// for their next line. at: 'shop' / 'smith' puts someone behind that stall's counter instead of by a path. Names and lines are placeholders: rewrite them freely.
 
 export const VILLAGERS = [
   {who: 'mouse', name: 'Pip', area: 'meadow', lines: [
@@ -34,9 +34,8 @@ export const VILLAGERS = [
   {who: 'squirrel-chef', name: 'Nutmeg', area: 'meadow', lines: [
     'I bake acorn muffins every morning. Smell that?',
     'Remy says his soup is better. It is NOT.']},
-  {who: 'mouse-mechanic', name: 'Sprocket', area: 'meadow', lines: [
-    'I fix things! Clocks, carts, doors that squeak...',
-    'Hand me that wrench? Oh, you have a sword. Never mind.']},
+  {who: 'mouse-mechanic', name: 'Sprocket', area: 'meadow', at: 'smith', lines: [   // runs the workshop (upgrades)
+    'I fix things! And I make your things better.']},
   {who: 'mouse-tinker', name: 'Bolt', area: 'meadow', lines: [
     'Sprocket is my big sister. I am the better tinkerer.',
     'Someday I will build a flying machine!']},

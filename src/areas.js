@@ -87,9 +87,9 @@ function outdoors(o) {
   if (o.house) keepOut.push({x: hub[0] - 260, y: hub[1] - 380, w: 520, h: 470});
   const gates = o.gates || (o.gate ? [o.gate] : []);
   const size = G => ENTRANCES[G.entry] || {w: 440, h: 300};
-  if (o.shop) keepOut.push({x: o.shop[0] - 190, y: o.shop[1] - 290, w: 380, h: 400});
+  for (const S of o.shops || []) keepOut.push({x: S.at[0] - 190, y: S.at[1] - 290, w: 380, h: 400});
   for (const G of gates) { const E = size(G); keepOut.push({x: G.at[0] - E.w / 2 - 30, y: G.at[1] - E.h - 20, w: E.w + 60, h: E.h + 100}); }
-  if (o.house && o.shop) paths.push(windingPath(r, [hub[0], hub[1] + 30], [o.shop[0], o.shop[1] + 60]));
+  if (o.house) for (const S of o.shops || []) paths.push(windingPath(r, [hub[0], hub[1] + 30], [S.at[0], S.at[1] + 60]));
   if (o.house) for (const G of gates) paths.push(windingPath(r, [hub[0], hub[1] + 30], [G.at[0], G.at[1] + 40]));   // paths to gates off the hub
   for (const e of o.ends) {
     const E = edge(e.side, e.along, w, h); e.E = E;
@@ -123,14 +123,13 @@ function outdoors(o) {
       break;
     }
   });
-  if (o.shop) {   // the shop: a stall with its keeper behind the counter (src/props.js, src/shop.js)
-    const [sx, sy] = o.shop;
-    props.push({kind: 'lib', name: 'shop-stall', x: sx, y: sy});
-    for (const [dx, name] of [[-112, 'red-moon-fruit'], [-76, 'sun-fruit'], [-40, 'cold-fruit'], [44, 'health-potion'], [78, 'poison-potion'], [112, 'strength-potion']])
-      props.push({kind: 'lib', name, x: sx + dx, y: sy - 78});   // goods on the counter
+  for (const S of o.shops || []) {   // shops: a stall with its keeper behind the counter (src/props.js, src/shop.js)
+    const [sx, sy] = S.at;
+    props.push({kind: 'lib', name: S.stall, x: sx, y: sy});
+    for (const [dx, name] of S.goods || []) props.push({kind: 'lib', name, x: sx + dx, y: sy - 78});   // goods on the counter
     solids.push({x: sx - 150, y: sy - 84, w: 300, h: 88});
-    interact.push({kind: 'shop', x: sx, y: sy + 40, r: 95, label: 'Shop'});
-    for (const v of VILLAGERS.filter(v => v.at === 'shop')) npcs.push({...v, x: sx, y: sy - 96});
+    interact.push({kind: S.kind, x: sx, y: sy + 40, r: 95, label: S.kind === 'smith' ? 'Upgrades' : 'Shop'});
+    for (const v of VILLAGERS.filter(v => v.at === S.kind)) npcs.push({...v, x: sx, y: sy - 96});
   }
   // scattered trees, bushes and rocks, kept off the paths and away from the house and gate
   const scatter = (kind, n, d, pathGap, solidR) => { for (let tries = 0, k = 0; k < n && tries < n * 40; tries++) {
@@ -170,7 +169,9 @@ function outdoors(o) {
 // sealed gate to the Last Dungeon (it opens once all four bosses are beaten).
 const ALONG = {north: 1280, south: 1100, west: 900, east: 700};
 function meadow(seed) {
-  return outdoors({id: 'meadow', name: 'The Meadow', seed, hub: [520, 380], house: true, flowers: true, shop: [880, 690],
+  return outdoors({id: 'meadow', name: 'The Meadow', seed, hub: [520, 380], house: true, flowers: true,
+    shops: [{at: [880, 690], kind: 'shop', stall: 'shop-stall', goods: [[-112, 'red-moon-fruit'], [-76, 'sun-fruit'], [-40, 'cold-fruit'], [44, 'health-potion'], [78, 'poison-potion'], [112, 'strength-potion']]},
+      {at: [380, 800], kind: 'smith', stall: 'smith-stall'}],
     gates: [{at: [1420, 1010], to: 'dungeon', entry: 'mystery', name: 'cave'},
       {at: [1020, 360], to: 'dungeon', entry: 'final', name: 'final', sealed: true}],
     ends: REGION_IDS.map(id => { const R = REGIONS[id]; return {side: R.side, along: ALONG[R.side], to: id, entry: 'meadow', name: id, sign: R.name}; })});
